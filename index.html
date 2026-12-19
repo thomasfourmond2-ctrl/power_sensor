@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#10151f">
+<title>Motion Monitor</title>
+<style>
+  :root {
+    --bg: #10151f; --panel: #192231; --text: #e8eef8; --muted: #93a2b8;
+    --accent: #66d9c2; --blue: #79a8ff; --orange: #ffbd69; --violet: #c69cff; --pink: #ff7f9f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+             max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  h1 { font-size: 22px; margin: 4px 0 2px; letter-spacing: .5px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .panel { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button {
+    border: 0; border-radius: 10px; padding: 11px 16px; font-weight: 700; font-size: 14px;
+    color: #10201e; background: var(--accent); cursor: pointer;
+  }
+  button:disabled { opacity: .35; }
+  button.ghost { background: #263449; color: var(--text); }
+  button.danger { background: var(--pink); color: #28131a; }
+  .status { color: var(--muted); font-size: 13px; margin-left: auto; }
+  .label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .6px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .card { background: var(--panel); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  .value { font-size: 24px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .unit { color: var(--muted); font-size: 11px; }
+  .chart-title { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+  .chart-title span:last-child { color: var(--muted); font-weight: 400; }
+  canvas { width: 100%; height: 150px; display: block; }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #modeLabel { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  #log { color: var(--orange); font-size: 12px; min-height: 16px; margin-top: 6px; }
+</style>
+</head>
+<body>
+  <h1>MOTION MONITOR</h1>
+  <div class="sub">Accélération, gyroscope, inclinaison et batterie · XIAO nRF52840 Sense</div>
+
+  <div class="panel">
+    <div class="row">
+      <button id="connectBtn">Connecter</button>
+      <button id="demoBtn" class="ghost">Démo</button>
+      <span class="status" id="status">● Déconnecté</span>
+    </div>
+    <div id="log"></div>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="panel">
+    <div class="label" style="margin-bottom:8px">MODE DE LA CARTE</div>
+    <div class="modes">
+      <button class="mode" data-cmd="N" disabled>Normal</button>
+      <button class="mode" data-cmd="S" disabled style="background:var(--blue)">Veille</button>
+      <button class="mode" data-cmd="D" disabled style="background:var(--orange)">Deep sleep</button>
+    </div>
+    <div id="modeLabel">Connecte-toi pour piloter la carte</div>
+  </div>
+
+  <div class="panel"><div class="chart-title"><span>HISTORIQUE ACCÉLÉRATION</span><span>g</span></div><canvas id="accelChart"></canvas></div>
+  <div class="panel"><div class="chart-title"><span>HISTORIQUE INCLINAISON</span><span>degrés</span></div><canvas id="angleChart"></canvas></div>
+  <div class="panel"><div class="chart-title"><span>HISTORIQUE GYROSCOPE</span><span>°/s</span></div><canvas id="gyroChart"></canvas></div>
+
+<script>
+const UUID = {
+  service: '7a1c0001-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
+  data:    '7a1c0002-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
+  command: '7a1c0003-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
+  mode:    '7a1c0004-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
+};
+const HISTORY = 150;
+const COLORS = { X: '#66d9c2', Y: '#79a8ff', Z: '#ffbd69', Roll: '#c69cff', Pitch: '#ff7f9f',
+                 GX: '#66d9c2', GY: '#79a8ff', GZ: '#ffbd69' };
+
+const $ = (id) => document.getElementById(id);
+const series = { X: [], Y: [], Z: [], Roll: [], Pitch: [], GX: [], GY: [], GZ: [] };
+
+// ---- Cartes ----
+const cardDefs = [
+  ['X', 'ACCEL · X', 'g'], ['Y', 'ACCEL · Y', 'g'], ['Z', 'ACCEL · Z', 'g'],
+  ['Roll', 'ROLL', '°'], ['Pitch', 'PITCH', '°'], ['Battery', 'BATTERIE', 'V'],
+  ['GX', 'GYRO · X', '°/s'], ['GY', 'GYRO · Y', '°/s'], ['GZ', 'GYRO · Z', '°/s'],
+];
+const valueEls = {};
+for (const [key, title, unit] of cardDefs) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = `<div class="label">${title}</div>
+    <div class="value" style="color:${COLORS[key] || '#66d9c2'}">—</div>
+    <div class="unit">${unit}</div>${key === 'Battery' ? '<div class="unit" id="batPct">—</div>' : ''}`;
+  $('cards').appendChild(el);
+  valueEls[key] = el.querySelector('.value');
+}
+
+// ---- Batterie ----
+function lipoPercent(v) {
+  const curve = [[3.30,0],[3.50,5],[3.60,10],[3.70,20],[3.75,30],[3.80,40],
+                 [3.85,50],[3.90,60],[3.95,70],[4.00,80],[4.10,90],[4.20,100]];
+  if (v <= curve[0][0]) return 0;
+  for (let i = 1; i < curve.length; i++) {
+    if (v <= curve[i][0]) {
+      const [lv, lp] = curve[i - 1], [uv, up] = curve[i];
+      return Math.round(lp + (v - lv) / (uv - lv) * (up - lp));
+    }
+  }
+  return 100;
+}
+
+// ---- Graphiques ----
+function drawChart(canvasId, keys, low, high) {
+  const canvas = $(canvasId);
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const left = 34, right = w - 6, top = 6, bottom = h - 6;
+  ctx.font = '10px -apple-system, sans-serif';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const y = top + (i / 4) * (bottom - top);
+    ctx.strokeStyle = '#2a3749'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+    ctx.fillStyle = '#93a2b8';
+    ctx.fillText(String(+(high - (i / 4) * (high - low)).toFixed(1)), left - 5, y);
+  }
+  for (const key of keys) {
+    const s = series[key];
+    if (s.length < 2) continue;
+    ctx.strokeStyle = COLORS[key]; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    s.forEach((v, i) => {
+      const x = left + (i / (HISTORY - 1)) * (right - left);
+      let y = bottom - ((v - low) / (high - low)) * (bottom - top);
+      y = Math.min(Math.max(y, top), bottom);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+  }
+}
+function redraw() {
+  drawChart('accelChart', ['X', 'Y', 'Z'], -2, 2);
+  drawChart('angleChart', ['Roll', 'Pitch'], -90, 90);
+  drawChart('gyroChart', ['GX', 'GY', 'GZ'], -500, 500);
+}
+
+// ---- Données ----
+function handleSample(d) {
+  const shown = { X: d.ax, Y: d.ay, Z: d.az, Roll: d.roll, Pitch: d.pitch,
+                  GX: d.gx, GY: d.gy, GZ: d.gz };
+  for (const [k, v] of Object.entries(shown)) {
+    valueEls[k].textContent = v.toFixed(k.startsWith('G') ? 1 : 2);
+    series[k].push(v);
+    if (series[k].length > HISTORY) series[k].shift();
+  }
+  valueEls.Battery.textContent = d.vbat.toFixed(2);
+  $('batPct').textContent = d.vbat >= 2.5 ? `~${lipoPercent(d.vbat)} % estimé` : 'Batterie non détectée';
+  redraw();
+}
+function parsePacket(dv) {
+  return {
+    ax: dv.getInt16(0, true) / 1000, ay: dv.getInt16(2, true) / 1000, az: dv.getInt16(4, true) / 1000,
+    gx: dv.getInt16(6, true) / 10,   gy: dv.getInt16(8, true) / 10,   gz: dv.getInt16(10, true) / 10,
+    roll: dv.getInt16(12, true) / 10, pitch: dv.getInt16(14, true) / 10,
+    vbat: dv.getUint16(16, true) / 1000,
+  };
+}
+
+// ---- UI ----
+function setStatus(text, color) { $('status').textContent = '● ' + text; $('status').style.color = color || ''; }
+function log(msg) { $('log').textContent = msg || ''; }
+function setControls(connected) {
+  document.querySelectorAll('.mode').forEach((b) => (b.disabled = !connected));
+  $('connectBtn').textContent = connected ? 'Déconnecter' : 'Connecter';
+  $('connectBtn').className = connected ? 'danger' : '';
+  if (!connected) $('modeLabel').textContent = 'Connecte-toi pour piloter la carte';
+}
+function setMode(code) {
+  const c = String.fromCharCode(code);
+  const labels = { N: ['Mode normal', '#66d9c2'], S: ['Veille · appuie sur Normal pour reprendre', '#79a8ff'],
+                   D: ['Deep sleep · appuie sur RESET sur la carte pour la réveiller', '#ffbd69'] };
+  if (!labels[c]) return;
+  $('modeLabel').textContent = labels[c][0];
+  $('modeLabel').style.color = labels[c][1];
+}
+
+// ---- Bluetooth ----
+let device = null, cmdChar = null, wakeLock = null, demoTimer = null;
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    log("Web Bluetooth indisponible ici. Sur iPhone, ouvre cette page dans l'app Bluefy.");
+    return;
+  }
+  try {
+    log('');
+    setStatus('Recherche…', '#ffbd69');
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [UUID.service] }],
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    setStatus('Connexion…', '#ffbd69');
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(UUID.service);
+    const dataChar = await service.getCharacteristic(UUID.data);
+    cmdChar = await service.getCharacteristic(UUID.command);
+    const modeChar = await service.getCharacteristic(UUID.mode);
+
+    dataChar.addEventListener('characteristicvaluechanged', (e) => handleSample(parsePacket(e.target.value)));
+    await dataChar.startNotifications();
+    modeChar.addEventListener('characteristicvaluechanged', (e) => setMode(e.target.value.getUint8(0)));
+    await modeChar.startNotifications();
+    setMode((await modeChar.readValue()).getUint8(0));
+
+    setStatus('Connecté · ' + (device.name || 'XIAO'), '#66d9c2');
+    setControls(true);
+    try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (_) {}
+  } catch (err) {
+    setStatus('Déconnecté');
+    setControls(false);
+    if (err.name !== 'NotFoundError') log('Erreur : ' + err.message);
+  }
+}
+function onDisconnected() {
+  setStatus('Déconnecté');
+  setControls(false);
+  cmdChar = null;
+  try { wakeLock?.release(); } catch (_) {}
+}
+async function sendCommand(letter) {
+  if (!cmdChar) return;
+  if (letter === 'D' && !confirm('Le deep sleep éteint le processeur et le Bluetooth.\n\nL\'app ne peut pas le réveiller : il faut appuyer sur le bouton RESET de la carte. Continuer ?')) return;
+  const bytes = new Uint8Array([letter.charCodeAt(0)]);
+  try {
+    if (cmdChar.writeValueWithResponse) await cmdChar.writeValueWithResponse(bytes);
+    else await cmdChar.writeValue(bytes);
+  } catch (err) { log('Commande impossible : ' + err.message); }
+}
+
+// ---- Démo (sans carte) ----
+function toggleDemo() {
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; $('demoBtn').textContent = 'Démo'; setStatus('Déconnecté'); return; }
+  $('demoBtn').textContent = 'Arrêter la démo';
+  setStatus('Mode démo', '#c69cff');
+  let t = 0;
+  demoTimer = setInterval(() => {
+    t += 0.1;
+    handleSample({
+      ax: 0.4 * Math.sin(t), ay: 0.3 * Math.cos(t * 1.3), az: 0.9 + 0.1 * Math.sin(t * 0.7),
+      gx: 120 * Math.sin(t * 1.1), gy: 80 * Math.cos(t), gz: 40 * Math.sin(t * 0.5),
+      roll: 30 * Math.sin(t), pitch: 20 * Math.cos(t * 1.3), vbat: 3.95,
+    });
+  }, 100);
+}
+
+$('connectBtn').addEventListener('click', () => (device?.gatt?.connected ? device.gatt.disconnect() : connect()));
+$('demoBtn').addEventListener('click', toggleDemo);
+document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => sendCommand(b.dataset.cmd)));
+window.addEventListener('resize', redraw);
+redraw();
+</script>
+</body>
+</html>
