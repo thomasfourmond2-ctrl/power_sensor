@@ -74,6 +74,17 @@
   <div class="panel"><div class="chart-title"><span>HISTORIQUE GYROSCOPE</span><span>°/s</span></div><canvas id="gyroChart"></canvas></div>
 
 <script>
+// Petit script de contrôle, volontairement en syntaxe très ancienne :
+// il affiche la version de la page et toute erreur de chargement du script principal.
+(function () {
+  var el = document.getElementById('log');
+  el.textContent = 'Page v3 chargée';
+  window.addEventListener('error', function (e) {
+    el.textContent = 'Erreur JS : ' + e.message + ' (ligne ' + e.lineno + ')';
+  });
+})();
+</script>
+<script>
 const UUID = {
   service: '7a1c0001-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
   data:    '7a1c0002-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
@@ -231,7 +242,7 @@ async function connect(acceptAll = false) {
 
     setStatus('Connecté · ' + (device.name || 'XIAO'), '#66d9c2');
     setControls(true);
-    try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (_) {}
+    try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
   } catch (err) {
     setStatus('Déconnecté');
     setControls(false);
@@ -242,7 +253,7 @@ function onDisconnected() {
   setStatus('Déconnecté');
   setControls(false);
   cmdChar = null;
-  try { wakeLock?.release(); } catch (_) {}
+  try { if (wakeLock) wakeLock.release(); } catch (_) {}
 }
 async function sendCommand(letter) {
   if (!cmdChar) return;
@@ -272,7 +283,7 @@ function toggleDemo() {
 
 window.addEventListener('error', (e) => log('Erreur JS : ' + e.message));
 window.addEventListener('unhandledrejection', (e) => log('Erreur : ' + (e.reason && e.reason.message || e.reason)));
-log(navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur');
+log('v3 · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 $('connectBtn').addEventListener('click', () => (device && device.gatt && device.gatt.connected ? device.gatt.disconnect() : connect(false)));
 $('allBtn').addEventListener('click', () => connect(true));
 $('demoBtn').addEventListener('click', toggleDemo);
