@@ -85,13 +85,14 @@
     if (lines.length > 8) lines.shift();
     el.textContent = lines.join('\n');
   };
-  window.__log('Page v4 chargée');
+  window.__log('Page v5 chargée');
   window.addEventListener('error', function (e) {
     window.__log('Erreur JS : ' + (e.message || 'sans détail') + ' (ligne ' + e.lineno + ')');
   });
 })();
 </script>
 <script>
+(function () { try {
 const UUID = {
   service: '7a1c0001-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
   data:    '7a1c0002-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
@@ -289,13 +290,14 @@ function toggleDemo() {
 }
 
 window.addEventListener('unhandledrejection', (e) => log('Erreur : ' + (e.reason && e.reason.message || e.reason)));
-log('v4 · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
+log('v5 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 $('connectBtn').addEventListener('click', () => (device && device.gatt && device.gatt.connected ? device.gatt.disconnect() : connect(false)));
 $('allBtn').addEventListener('click', () => connect(true));
 $('demoBtn').addEventListener('click', toggleDemo);
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => sendCommand(b.dataset.cmd)));
 window.addEventListener('resize', redraw);
 redraw();
+} catch (e) { window.__log('Erreur init : ' + e.name + ' · ' + e.message); } })();
 </script>
 </body>
 </html>
