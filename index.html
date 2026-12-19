@@ -51,6 +51,7 @@
     <div class="row">
       <button id="connectBtn">Connecter</button>
       <button id="demoBtn" class="ghost">Démo</button>
+      <button id="allBtn" class="ghost">Tous appareils</button>
       <span class="status" id="status">● Déconnecté</span>
     </div>
     <div id="log"></div>
@@ -199,17 +200,19 @@ function setMode(code) {
 // ---- Bluetooth ----
 let device = null, cmdChar = null, wakeLock = null, demoTimer = null;
 
-async function connect() {
+async function connect(acceptAll = false) {
+  log('Clic reçu…');
   if (!navigator.bluetooth) {
     log("Web Bluetooth indisponible ici. Sur iPhone, ouvre cette page dans l'app Bluefy.");
     return;
   }
   try {
-    log('');
     setStatus('Recherche…', '#ffbd69');
-    device = await navigator.bluetooth.requestDevice({
-      filters: [{ services: [UUID.service] }],
-    });
+    const options = acceptAll
+      ? { acceptAllDevices: true, optionalServices: [UUID.service] }
+      : { filters: [{ services: [UUID.service] }] };
+    device = await navigator.bluetooth.requestDevice(options);
+    log('Appareil choisi : ' + (device.name || 'sans nom'));
     device.addEventListener('gattserverdisconnected', onDisconnected);
     setStatus('Connexion…', '#ffbd69');
     const server = await device.gatt.connect();
@@ -230,7 +233,7 @@ async function connect() {
   } catch (err) {
     setStatus('Déconnecté');
     setControls(false);
-    if (err.name !== 'NotFoundError') log('Erreur : ' + err.message);
+    log(err.name === 'NotFoundError' ? 'Aucun appareil choisi (' + err.message + ')' : 'Erreur : ' + err.name + ' · ' + err.message);
   }
 }
 function onDisconnected() {
@@ -265,7 +268,11 @@ function toggleDemo() {
   }, 100);
 }
 
-$('connectBtn').addEventListener('click', () => (device?.gatt?.connected ? device.gatt.disconnect() : connect()));
+window.addEventListener('error', (e) => log('Erreur JS : ' + e.message));
+window.addEventListener('unhandledrejection', (e) => log('Erreur : ' + (e.reason && e.reason.message || e.reason)));
+log(navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur');
+$('connectBtn').addEventListener('click', () => (device && device.gatt && device.gatt.connected ? device.gatt.disconnect() : connect(false)));
+$('allBtn').addEventListener('click', () => connect(true));
 $('demoBtn').addEventListener('click', toggleDemo);
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => sendCommand(b.dataset.cmd)));
 window.addEventListener('resize', redraw);
