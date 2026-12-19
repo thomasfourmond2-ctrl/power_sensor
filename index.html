@@ -40,7 +40,7 @@
   canvas { width: 100%; height: 150px; display: block; }
   .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   #modeLabel { color: var(--muted); font-size: 12px; margin-top: 10px; }
-  #log { color: var(--orange); font-size: 12px; min-height: 16px; margin-top: 6px; }
+  #log { color: var(--orange); font-size: 12px; min-height: 16px; margin-top: 6px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
@@ -78,9 +78,16 @@
 // il affiche la version de la page et toute erreur de chargement du script principal.
 (function () {
   var el = document.getElementById('log');
-  el.textContent = 'Page v3 chargée';
+  var lines = [];
+  window.__log = function (m) {
+    if (!m) return;
+    lines.push(m);
+    if (lines.length > 8) lines.shift();
+    el.textContent = lines.join('\n');
+  };
+  window.__log('Page v4 chargée');
   window.addEventListener('error', function (e) {
-    el.textContent = 'Erreur JS : ' + e.message + ' (ligne ' + e.lineno + ')';
+    window.__log('Erreur JS : ' + (e.message || 'sans détail') + ' (ligne ' + e.lineno + ')');
   });
 })();
 </script>
@@ -194,7 +201,7 @@ function parsePacket(dv) {
 
 // ---- UI ----
 function setStatus(text, color) { $('status').textContent = '● ' + text; $('status').style.color = color || ''; }
-function log(msg) { $('log').textContent = msg || ''; }
+function log(msg) { window.__log(msg); }
 function setControls(connected) {
   document.querySelectorAll('.mode').forEach((b) => (b.disabled = !connected));
   $('connectBtn').textContent = connected ? 'Déconnecter' : 'Connecter';
@@ -281,9 +288,8 @@ function toggleDemo() {
   }, 100);
 }
 
-window.addEventListener('error', (e) => log('Erreur JS : ' + e.message));
 window.addEventListener('unhandledrejection', (e) => log('Erreur : ' + (e.reason && e.reason.message || e.reason)));
-log('v3 · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
+log('v4 · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 $('connectBtn').addEventListener('click', () => (device && device.gatt && device.gatt.connected ? device.gatt.disconnect() : connect(false)));
 $('allBtn').addEventListener('click', () => connect(true));
 $('demoBtn').addEventListener('click', toggleDemo);
