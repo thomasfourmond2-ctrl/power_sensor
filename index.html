@@ -12,6 +12,7 @@
     --accent: #66d9c2; --blue: #79a8ff; --orange: #ffbd69; --violet: #c69cff; --pink: #ff7f9f;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
@@ -20,7 +21,7 @@
   }
   h1 { font-size: 22px; margin: 4px 0 2px; letter-spacing: .5px; }
   .sub { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
-  .panel { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  .panel { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; transition: background .25s; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   button {
     border: 0; border-radius: 10px; padding: 11px 16px; font-weight: 700; font-size: 14px;
@@ -41,6 +42,44 @@
   .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   #modeLabel { color: var(--muted); font-size: 12px; margin-top: 10px; }
   #log { color: var(--orange); font-size: 12px; min-height: 16px; margin-top: 6px; white-space: pre-wrap; }
+
+  /* Onglets et vues */
+  .tabs { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
+  .tab { background: #263449; color: var(--text); white-space: nowrap; }
+  .tab.active { background: var(--accent); color: #10201e; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* Squat monitor */
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.45; }
+  .hint.warn { color: var(--orange); }
+  button.rec { background: var(--pink); color: #28131a; font-size: 16px; padding: 14px 22px; }
+  button.rec.active { background: #e8eef8; color: #10151f; }
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; font-weight: 700; letter-spacing: .6px; color: var(--muted); }
+  .settings .wide { grid-column: 1 / -1; }
+  input[type=number], select {
+    background: #0f1520; color: var(--text); border: 1px solid #2a3749; border-radius: 8px;
+    padding: 9px 10px; font-size: 15px; width: 100%; font-weight: 600;
+  }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .live-top { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 10px; align-items: end; }
+  .big { font-size: 60px; font-weight: 800; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .mid { font-size: 28px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .gauge { position: relative; height: 16px; background: #0f1520; border-radius: 8px; margin: 16px 0 8px; }
+  #sqGaugeFill { position: absolute; left: 0; top: 0; height: 100%; width: 0; border-radius: 8px; background: var(--blue); }
+  #sqGaugeZone { position: absolute; top: 0; height: 100%; background: rgba(255,189,105,.2); }
+  #sqGaugeMark { position: absolute; top: -4px; height: 24px; width: 3px; background: var(--orange); border-radius: 2px; }
+  .count { font-size: 110px; font-weight: 800; text-align: center; color: var(--orange); line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .phase { color: var(--muted); font-size: 13px; text-align: center; margin-bottom: 6px; min-height: 18px; }
+  .flash { background: #24473f; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { color: var(--muted); font-size: 10px; font-weight: 700; text-align: right; padding: 4px 6px; letter-spacing: .4px; }
+  td { text-align: right; padding: 7px 6px; border-top: 1px solid #243044; }
+  th:first-child, td:first-child { text-align: left; }
+  .ok { color: var(--accent); font-weight: 800; }
+  .ko { color: var(--pink); font-weight: 800; }
+  .legend span { font-weight: 800; margin-right: 8px; }
 </style>
 </head>
 <body>
@@ -57,25 +96,91 @@
     <div id="log"></div>
   </div>
 
-  <div class="cards" id="cards"></div>
-
-  <div class="panel">
-    <div class="label" style="margin-bottom:8px">MODE DE LA CARTE</div>
-    <div class="modes">
-      <button class="mode" data-cmd="N" disabled>Normal</button>
-      <button class="mode" data-cmd="S" disabled style="background:var(--blue)">Veille</button>
-      <button class="mode" data-cmd="D" disabled style="background:var(--orange)">Deep sleep</button>
-    </div>
-    <div id="modeLabel">Connecte-toi pour piloter la carte</div>
+  <div class="tabs">
+    <button class="tab active" data-view="dash">Tableau de bord</button>
+    <button class="tab" data-view="squat">Squat monitor</button>
   </div>
 
-  <div class="panel"><div class="chart-title"><span>HISTORIQUE ACCÉLÉRATION</span><span>g</span></div><canvas id="accelChart"></canvas></div>
-  <div class="panel"><div class="chart-title"><span>HISTORIQUE INCLINAISON</span><span>degrés</span></div><canvas id="angleChart"></canvas></div>
-  <div class="panel"><div class="chart-title"><span>HISTORIQUE GYROSCOPE</span><span>°/s</span></div><canvas id="gyroChart"></canvas></div>
+  <!-- ===== Tableau de bord ===== -->
+  <section id="view-dash" class="view active">
+    <div class="cards" id="cards"></div>
+
+    <div class="panel">
+      <div class="label" style="margin-bottom:8px">MODE DE LA CARTE</div>
+      <div class="modes">
+        <button class="mode" data-cmd="N" disabled>Normal</button>
+        <button class="mode" data-cmd="S" disabled style="background:var(--blue)">Veille</button>
+        <button class="mode" data-cmd="D" disabled style="background:var(--orange)">Deep sleep</button>
+      </div>
+      <div id="modeLabel">Connecte-toi pour piloter la carte</div>
+    </div>
+
+    <div class="panel"><div class="chart-title"><span>HISTORIQUE ACCÉLÉRATION</span><span>g</span></div><canvas id="accelChart"></canvas></div>
+    <div class="panel"><div class="chart-title"><span>HISTORIQUE INCLINAISON</span><span>degrés</span></div><canvas id="angleChart"></canvas></div>
+    <div class="panel"><div class="chart-title"><span>HISTORIQUE GYROSCOPE</span><span>°/s</span></div><canvas id="gyroChart"></canvas></div>
+  </section>
+
+  <!-- ===== Squat monitor ===== -->
+  <section id="view-squat" class="view">
+    <div class="panel">
+      <div class="row">
+        <button id="sqRecord" class="rec">● Record</button>
+        <button id="sqTest" class="ghost">Tester le son</button>
+      </div>
+      <div id="sqHint" class="hint">Fixe le capteur sur la cuisse, appuie sur Record, puis reste debout et immobile pendant le compte à rebours de 5 s : cette position sert de référence. Le son monte en tonalité en approchant du seuil, puis un bip retentit quand la cuisse passe la parallèle.</div>
+      <div class="settings" style="margin-top:12px">
+        <label id="sqThresholdWrap">SEUIL PARALLÈLE (°)<input id="sqThreshold" type="number" inputmode="numeric" min="40" max="140" step="1" value="90"></label>
+        <label id="sqAngleWrap">ANGLE MESURÉ
+          <select id="sqAngle">
+            <option value="pitch">Pitch</option>
+            <option value="gravity">Gravité (auto)</option>
+          </select>
+        </label>
+        <label class="wide">VOLUME<input id="sqVolume" type="range" min="0" max="100" value="80"></label>
+        <label class="wide" id="sqHistoryWrap" hidden>SÉRIES ENREGISTRÉES<select id="sqHistory"></select></label>
+      </div>
+    </div>
+
+    <div class="panel" id="sqLive" hidden>
+      <div id="sqCount" class="count" hidden>5</div>
+      <div id="sqLiveBody">
+        <div class="live-top">
+          <div><div class="label">RÉPÉTITIONS</div><div id="sqReps" class="big">0</div></div>
+          <div><div class="label">INCOMPLÈTES</div><div id="sqPartial" class="mid" style="color:var(--pink)">0</div></div>
+          <div><div class="label">ANGLE</div><div id="sqDepth" class="mid">0°</div></div>
+        </div>
+        <div class="gauge"><div id="sqGaugeZone"></div><div id="sqGaugeFill"></div><div id="sqGaugeMark"></div></div>
+      </div>
+      <div id="sqPhase" class="phase"></div>
+      <canvas id="sqLiveChart" style="height:140px"></canvas>
+    </div>
+
+    <div id="sqSummary" hidden>
+      <div class="panel">
+        <div class="label">RÉSUMÉ DE LA SÉRIE</div>
+        <div id="sqSumDate" class="hint" style="margin:4px 0 10px"></div>
+        <div class="cards" id="sqStats" style="margin-bottom:0"></div>
+      </div>
+      <div class="panel">
+        <div class="label" style="margin-bottom:6px">RÉPÉTITIONS</div>
+        <table>
+          <thead><tr><th>#</th><th>PARALLÈLE</th><th>PROF.</th><th>↓ DESC.</th><th>↑ REMONT.</th><th>PIC °/s</th></tr></thead>
+          <tbody id="sqRows"></tbody>
+        </table>
+      </div>
+      <div class="panel"><div class="chart-title"><span>ANGLE DE LA CUISSE</span><span>° depuis la position debout</span></div><canvas id="sqAngleChart" style="height:190px"></canvas></div>
+      <div class="panel"><div class="chart-title"><span>ACCÉLÉRATION <span class="legend"><span style="color:#66d9c2">X</span><span style="color:#79a8ff">Y</span><span style="color:#ffbd69">Z</span></span></span><span>g</span></div><canvas id="sqAccelChart"></canvas></div>
+      <div class="panel"><div class="chart-title"><span>GYROSCOPE <span class="legend"><span style="color:#66d9c2">X</span><span style="color:#79a8ff">Y</span><span style="color:#ffbd69">Z</span></span></span><span>°/s</span></div><canvas id="sqGyroChart"></canvas></div>
+      <div class="panel row">
+        <button id="sqExport" class="ghost">Exporter CSV</button>
+        <button id="sqDelete" class="ghost">Supprimer cette série</button>
+      </div>
+    </div>
+  </section>
 
 <script>
 // Petit script de contrôle, volontairement en syntaxe très ancienne :
-// il affiche la version de la page et toute erreur de chargement du script principal.
+// il affiche la version de la page et toute erreur de chargement des scripts suivants.
 (function () {
   var el = document.getElementById('log');
   var lines = [];
@@ -85,11 +190,224 @@
     if (lines.length > 8) lines.shift();
     el.textContent = lines.join('\n');
   };
-  window.__log('Page v5 chargée');
+  window.__log('Page v6 chargée');
   window.addEventListener('error', function (e) {
     window.__log('Erreur JS : ' + (e.message || 'sans détail') + ' (ligne ' + e.lineno + ')');
   });
 })();
+</script>
+<script>
+// Moteur de détection des squats : calibration debout, machine d'états
+// (debout / descente / remontée), passage de la parallèle, enregistrement de la télémétrie.
+// Aucune dépendance au DOM ni à l'audio : il reçoit des échantillons et appelle des callbacks.
+// Syntaxe volontairement simple (var / function) pour rester compatible avec les vieux WebKit.
+var SquatEngine = (function () {
+  'use strict';
+
+  var TOP = 12;       // ° : en dessous, la cuisse est considérée verticale (debout)
+  var START = 20;     // ° : au-dessus, une descente commence
+  var REV = 8;        // ° : recul par rapport au point bas pour déclarer la remontée
+  var BOUNCE = 12;    // ° : remontée de plus de BOUNCE pendant la remontée = rebond, on repart en descente
+  var REARM = 10;     // ° : il faut repasser sous (seuil - REARM) pour qu'un nouveau bip soit possible
+  var MINREP = 30;    // ° : en dessous de cette profondeur, le mouvement n'est pas compté du tout
+  var CAL_MS = 1500;  // durée moyennée pour la référence « debout »
+  var TAU = 0.04;     // s : constante de temps du filtre passe-bas sur l'angle
+
+  function norm3(x, y, z) { return Math.sqrt(x * x + y * y + z * z); }
+  function avg(a) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i]; return a.length ? s / a.length : null; }
+
+  function create(cfg, cb) {
+    cfg = cfg || {};
+    cb = cb || {};
+
+    var state = 'idle';             // idle | countdown | running
+    var calEnd = 0, calBuf = [], lastSecs = null;
+    var ref = null, rec = null;
+    var f = 0, lastT = 0;           // état du filtre
+    var phase = 'top', lastTopT = 0, peak = 0, maxD = 0, maxT = 0, minU = 0;
+    var armed = true, parallelHit = false, tPar = null, peakGyro = 0, repStartT = 0;
+
+    function threshold() { return cfg.threshold > 0 ? cfg.threshold : 90; }
+    function zoneStart() { return (cfg.zoneStart > 0 && cfg.zoneStart < 1) ? cfg.zoneStart : 0.55; }
+    function emit(name, a, b) {
+      if (!cb[name]) return;
+      try { cb[name](a, b); }
+      catch (e) { if (typeof window !== 'undefined' && window.__log) window.__log('Erreur ' + name + ' : ' + e.message); }
+    }
+    function validCount() {
+      var n = 0;
+      if (rec) for (var i = 0; i < rec.reps.length; i++) if (rec.reps[i].valid) n++;
+      return n;
+    }
+
+    function start(t, seconds) {
+      if (seconds === undefined) seconds = 5;
+      state = 'countdown';
+      calEnd = t + seconds * 1000;
+      calBuf = [];
+      lastSecs = null;
+      ref = null;
+      rec = null;
+    }
+
+    function rawDepth(s) {
+      if (cfg.angleMode === 'gravity') {
+        var n = norm3(s.ax, s.ay, s.az);
+        if (n < 0.2) return f;      // capteur en chute libre ou valeurs invalides : on garde la dernière valeur
+        var c = (s.ax * ref.v[0] + s.ay * ref.v[1] + s.az * ref.v[2]) / n;
+        c = Math.max(-1, Math.min(1, c));
+        return Math.acos(c) * 180 / Math.PI;
+      }
+      return Math.abs(s.pitch - ref.pitch);
+    }
+
+    function finishCalibration(t) {
+      var win = [];
+      for (var i = 0; i < calBuf.length; i++) if (calBuf[i].t >= calEnd - CAL_MS) win.push(calBuf[i]);
+      if (win.length < 3) {
+        state = 'idle';
+        emit('onError', 'Pas assez de données du capteur pendant la calibration');
+        return;
+      }
+      var sp = 0, sx = 0, sy = 0, sz = 0, minP = 1e9, maxP = -1e9;
+      for (var j = 0; j < win.length; j++) {
+        sp += win[j].pitch; sx += win[j].ax; sy += win[j].ay; sz += win[j].az;
+        if (win[j].pitch < minP) minP = win[j].pitch;
+        if (win[j].pitch > maxP) maxP = win[j].pitch;
+      }
+      var n = win.length;
+      var vn = norm3(sx / n, sy / n, sz / n) || 1;
+      ref = { pitch: sp / n, v: [sx / n / vn, sy / n / vn, sz / n / vn], spread: maxP - minP, n: n };
+
+      state = 'running';
+      rec = {
+        threshold: threshold(), angleMode: cfg.angleMode === 'gravity' ? 'gravity' : 'pitch',
+        ref: { pitch: ref.pitch, spread: ref.spread },
+        T: [], AX: [], AY: [], AZ: [], GX: [], GY: [], GZ: [], ROLL: [], PITCH: [], DEPTH: [],
+        reps: [], partial: 0, duration: 0
+      };
+      rec.t0 = t;
+      f = 0; lastT = t;
+      phase = 'top'; lastTopT = 0; peak = 0; maxD = 0; maxT = 0; minU = 0;
+      armed = true; parallelHit = false; tPar = null; peakGyro = 0; repStartT = 0;
+      emit('onCalibrated', rec.ref);
+      emit('onGo');
+    }
+
+    function finishRep(ts) {
+      phase = 'top';
+      lastTopT = ts;
+      if (maxD < MINREP) return;   // simple tremblement : ignoré
+      var rep = {
+        n: rec.reps.length + 1, valid: parallelHit, maxDepth: maxD,
+        t0: repStartT, tBottom: maxT, t1: ts, tParallel: tPar,
+        descent: maxT - repStartT, ascent: ts - maxT, total: ts - repStartT, peakGyro: peakGyro
+      };
+      rec.reps.push(rep);
+      if (!parallelHit) rec.partial++;
+      emit('onRep', rep, validCount());
+    }
+
+    function feed(s, t) {
+      if (state === 'idle') return;
+
+      if (state === 'countdown') {
+        calBuf.push({ t: t, pitch: s.pitch, ax: s.ax, ay: s.ay, az: s.az });
+        var secs = Math.max(0, Math.ceil((calEnd - t) / 1000));
+        if (secs !== lastSecs && t < calEnd) { lastSecs = secs; emit('onCountdown', secs); }
+        if (t >= calEnd) finishCalibration(t);
+        return;
+      }
+
+      // --- enregistrement en cours ---
+      var th = threshold();
+      var raw = rawDepth(s);
+      var dt = Math.max((t - lastT) / 1000, 0.001);
+      f += (1 - Math.exp(-dt / TAU)) * (raw - f);
+      lastT = t;
+      var depth = f;
+      var ts = (t - rec.t0) / 1000;
+
+      rec.T.push(ts); rec.AX.push(s.ax); rec.AY.push(s.ay); rec.AZ.push(s.az);
+      rec.GX.push(s.gx); rec.GY.push(s.gy); rec.GZ.push(s.gz);
+      rec.ROLL.push(s.roll); rec.PITCH.push(s.pitch); rec.DEPTH.push(depth);
+      rec.duration = ts;
+
+      if (phase === 'top') {
+        if (depth < TOP) lastTopT = ts;
+        if (depth > START) {
+          phase = 'down';
+          peak = depth; maxD = depth; maxT = ts;
+          repStartT = lastTopT;
+          parallelHit = false; tPar = null; peakGyro = 0; armed = true;
+        }
+      } else if (phase === 'down') {
+        if (depth > maxD) { maxD = depth; maxT = ts; }
+        if (depth > peak) peak = depth;
+        if (armed && depth >= th) {
+          armed = false; parallelHit = true;
+          if (tPar === null) tPar = ts;
+          emit('onParallel', ts);
+        }
+        if (peak - depth > REV) { phase = 'up'; minU = depth; }
+      } else { // up
+        if (depth < minU) minU = depth;
+        if (depth - minU > BOUNCE) { phase = 'down'; peak = depth; }
+        else if (depth < TOP) finishRep(ts);
+      }
+      if (!armed && depth < th - REARM) armed = true;
+      if (phase !== 'top') {
+        var g = norm3(s.gx, s.gy, s.gz);
+        if (g > peakGyro) peakGyro = g;
+      }
+
+      // Son progressif : actif seulement en descente, avant le bip, quand le bip est « armé ».
+      var level = -1;
+      if (phase === 'down' && armed) {
+        var zs = zoneStart() * th;
+        if (depth >= zs && depth < th) level = (depth - zs) / (th - zs);
+      }
+      emit('onTone', level, depth);
+      emit('onSample', { depth: depth, phase: phase, t: ts, valid: validCount(), partial: rec.partial });
+    }
+
+    function stop() {
+      var r = null;
+      if (state === 'running' && rec) r = rec;
+      state = 'idle';
+      rec = null;
+      emit('onTone', -1, 0);
+      return r;
+    }
+
+    return {
+      start: start, feed: feed, stop: stop,
+      state: function () { return state; },
+      live: function () { return rec; },
+      reference: function () { return ref; }
+    };
+  }
+
+  // Statistiques d'une série (rec complet ou série relue depuis le stockage).
+  function summarize(rec) {
+    var valid = [], i;
+    for (i = 0; i < rec.reps.length; i++) if (rec.reps[i].valid) valid.push(rec.reps[i]);
+    function col(k) { var a = []; for (var j = 0; j < valid.length; j++) a.push(valid[j][k]); return a; }
+    var out = {
+      valid: valid.length, partial: rec.partial, duration: rec.duration,
+      avgDepth: avg(col('maxDepth')), avgDescent: avg(col('descent')),
+      avgAscent: avg(col('ascent')), avgTotal: avg(col('total')), avgPeakGyro: avg(col('peakGyro')),
+      slowdown: null
+    };
+    if (valid.length >= 3 && valid[0].ascent > 0) {
+      out.slowdown = (valid[valid.length - 1].ascent / valid[0].ascent - 1) * 100;
+    }
+    return out;
+  }
+
+  return { create: create, summarize: summarize };
+})();
+
 </script>
 <script>
 (function () { try {
@@ -99,14 +417,16 @@ const UUID = {
   command: '7a1c0003-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
   mode:    '7a1c0004-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
 };
-const HISTORY = 150;
+const HISTORY = 375;   // ~15 s à 25 Hz
 const COLORS = { X: '#66d9c2', Y: '#79a8ff', Z: '#ffbd69', Roll: '#c69cff', Pitch: '#ff7f9f',
                  GX: '#66d9c2', GY: '#79a8ff', GZ: '#ffbd69' };
 
 const $ = (id) => document.getElementById(id);
 const series = { X: [], Y: [], Z: [], Roll: [], Pitch: [], GX: [], GY: [], GZ: [] };
+let currentView = 'dash';
+let lastSampleAt = -1e9;   // aucune donnée reçue pour l'instant
 
-// ---- Cartes ----
+// ================= Tableau de bord =================
 const cardDefs = [
   ['X', 'ACCEL · X', 'g'], ['Y', 'ACCEL · Y', 'g'], ['Z', 'ACCEL · Z', 'g'],
   ['Roll', 'ROLL', '°'], ['Pitch', 'PITCH', '°'], ['Battery', 'BATTERIE', 'V'],
@@ -123,7 +443,6 @@ for (const [key, title, unit] of cardDefs) {
   valueEls[key] = el.querySelector('.value');
 }
 
-// ---- Batterie ----
 function lipoPercent(v) {
   const curve = [[3.30,0],[3.50,5],[3.60,10],[3.70,20],[3.75,30],[3.80,40],
                  [3.85,50],[3.90,60],[3.95,70],[4.00,80],[4.10,90],[4.20,100]];
@@ -137,12 +456,12 @@ function lipoPercent(v) {
   return 100;
 }
 
-// ---- Graphiques ----
 function drawChart(canvasId, keys, low, high, wrapJump = Infinity) {
   const canvas = $(canvasId);
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
@@ -178,8 +497,9 @@ function redraw() {
   drawChart('gyroChart', ['GX', 'GY', 'GZ'], -500, 500);
 }
 
-// ---- Données ----
 function handleSample(d) {
+  const now = performance.now();
+  lastSampleAt = now;
   const shown = { X: d.ax, Y: d.ay, Z: d.az, Roll: d.roll, Pitch: d.pitch,
                   GX: d.gx, GY: d.gy, GZ: d.gz };
   for (const [k, v] of Object.entries(shown)) {
@@ -189,7 +509,8 @@ function handleSample(d) {
   }
   valueEls.Battery.textContent = d.vbat.toFixed(2);
   $('batPct').textContent = d.vbat >= 2.5 ? `~${lipoPercent(d.vbat)} % estimé` : 'Batterie non détectée';
-  redraw();
+  if (currentView === 'dash') redraw();
+  try { engine.feed(d, now); } catch (err) { log('Erreur squat : ' + err.message); }
 }
 function parsePacket(dv) {
   return {
@@ -200,7 +521,6 @@ function parsePacket(dv) {
   };
 }
 
-// ---- UI ----
 function setStatus(text, color) { $('status').textContent = '● ' + text; $('status').style.color = color || ''; }
 function log(msg) { window.__log(msg); }
 function setControls(connected) {
@@ -218,7 +538,7 @@ function setMode(code) {
   $('modeLabel').style.color = labels[c][1];
 }
 
-// ---- Bluetooth ----
+// ================= Bluetooth =================
 let device = null, cmdChar = null, wakeLock = null, demoTimer = null;
 
 async function connect(acceptAll = false) {
@@ -273,30 +593,518 @@ async function sendCommand(letter) {
   } catch (err) { log('Commande impossible : ' + err.message); }
 }
 
-// ---- Démo (sans carte) ----
+// ================= Démo (sans carte) =================
+let demoT = 0, demoSqT = 0, demoPrevDepth = 0;
+const DEMO_DEPTHS = [102, 98, 72, 105, 95, 100];   // une rep incomplète (72°) pour voir la différence
+function demoDepth(t) {
+  const k = Math.floor(t / 6), u = t - k * 6, m = DEMO_DEPTHS[k % DEMO_DEPTHS.length];
+  if (u < 1.2) return 0;
+  if (u < 2.8) return m * (1 - Math.cos(Math.PI * (u - 1.2) / 1.6)) / 2;
+  if (u < 3.1) return m;
+  if (u < 4.4) return m * (1 + Math.cos(Math.PI * (u - 3.1) / 1.3)) / 2;
+  return 0;
+}
+function demoSample(dt) {
+  demoT += dt;
+  if (currentView !== 'squat') {
+    const t = demoT * 2.5;
+    return {
+      ax: 0.4 * Math.sin(t), ay: 0.3 * Math.cos(t * 1.3), az: 0.9 + 0.1 * Math.sin(t * 0.7),
+      gx: 120 * Math.sin(t * 1.1), gy: 80 * Math.cos(t), gz: 40 * Math.sin(t * 0.5),
+      roll: 30 * Math.sin(t), pitch: 20 * Math.cos(t * 1.3), vbat: 3.95,
+    };
+  }
+  // Squats simulés : cuisse verticale debout (pitch ≈ -85°), qui bascule vers l'horizontale en descente.
+  const running = engine.state() === 'running';
+  demoSqT = running ? demoSqT + dt : 0;
+  const depth = running ? demoDepth(demoSqT) : 0;
+  const noise = () => (Math.random() - 0.5) * 0.6;
+  const pitch = -85 + depth + noise();
+  const p = pitch * Math.PI / 180;
+  const gy = (depth - demoPrevDepth) / dt;
+  demoPrevDepth = depth;
+  return { ax: -Math.sin(p), ay: 0.01 + noise() * 0.01, az: Math.cos(p),
+           gx: noise(), gy: gy + noise(), gz: noise(), roll: noise(), pitch: pitch, vbat: 3.95 };
+}
 function toggleDemo() {
   if (demoTimer) { clearInterval(demoTimer); demoTimer = null; $('demoBtn').textContent = 'Démo'; setStatus('Déconnecté'); return; }
   $('demoBtn').textContent = 'Arrêter la démo';
   setStatus('Mode démo', '#c69cff');
-  let t = 0;
-  demoTimer = setInterval(() => {
-    t += 0.1;
-    handleSample({
-      ax: 0.4 * Math.sin(t), ay: 0.3 * Math.cos(t * 1.3), az: 0.9 + 0.1 * Math.sin(t * 0.7),
-      gx: 120 * Math.sin(t * 1.1), gy: 80 * Math.cos(t), gz: 40 * Math.sin(t * 0.5),
-      roll: 30 * Math.sin(t), pitch: 20 * Math.cos(t * 1.3), vbat: 3.95,
-    });
-  }, 100);
+  demoTimer = setInterval(() => handleSample(demoSample(0.04)), 40);
+}
+
+// ================= Graphique générique (squat) =================
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+  const n = raw / p;
+  return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p;
+}
+function lowerBound(arr, x) {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < x) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+function autoRange(arrays, minSpan) {
+  let lo = Infinity, hi = -Infinity;
+  arrays.forEach((a) => a.forEach((v) => { if (v < lo) lo = v; if (v > hi) hi = v; }));
+  if (!isFinite(lo)) return [-1, 1];
+  let span = Math.max(hi - lo, minSpan);
+  const mid = (hi + lo) / 2;
+  span *= 1.15;
+  return [mid - span / 2, mid + span / 2];
+}
+function plot(canvas, o) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const L = 40, R = w - 8, T = 8, B = h - 18;
+  const X = (v) => L + (v - o.xmin) / (o.xmax - o.xmin) * (R - L);
+  const Y = (v) => B - (v - o.ymin) / (o.ymax - o.ymin) * (B - T);
+  ctx.font = '10px -apple-system, "Segoe UI", sans-serif';
+
+  (o.bands || []).forEach((b) => {
+    ctx.fillStyle = b.color;
+    ctx.fillRect(X(b.x0), T, Math.max(1, X(b.x1) - X(b.x0)), B - T);
+  });
+
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  const ys = niceStep((o.ymax - o.ymin) / 4);
+  for (let v = Math.ceil(o.ymin / ys) * ys; v <= o.ymax + 1e-9; v += ys) {
+    const y = Y(v);
+    ctx.strokeStyle = '#2a3749'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+    ctx.fillStyle = '#93a2b8';
+    ctx.fillText(String(+v.toFixed(2)), L - 5, y);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const xs = niceStep((o.xmax - o.xmin) / 5);
+  for (let v = Math.ceil(o.xmin / xs) * xs; v <= o.xmax + 1e-9; v += xs) {
+    ctx.fillStyle = '#93a2b8';
+    ctx.fillText(String(+v.toFixed(1)) + 's', X(v), B + 4);
+  }
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(L, T, R - L, B - T); ctx.clip();
+  (o.hlines || []).forEach((hl) => {
+    ctx.strokeStyle = hl.color; ctx.lineWidth = 1.5;
+    ctx.setLineDash(hl.dash ? [5, 4] : []);
+    ctx.beginPath(); ctx.moveTo(L, Y(hl.y)); ctx.lineTo(R, Y(hl.y)); ctx.stroke();
+    ctx.setLineDash([]);
+  });
+  const t = o.t;
+  const i0 = Math.max(0, lowerBound(t, o.xmin) - 1);
+  const step = Math.max(1, Math.floor((t.length - i0) / 1500));
+  (o.lines || []).forEach((line) => {
+    ctx.strokeStyle = line.color; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let started = false;
+    for (let i = i0; i < t.length; i += step) {
+      const x = X(t[i]), y = Y(line.y[i]);
+      if (started) ctx.lineTo(x, y); else { ctx.moveTo(x, y); started = true; }
+    }
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  (o.dots || []).forEach((d) => {
+    ctx.fillStyle = d.color;
+    ctx.beginPath(); ctx.arc(X(d.x), Y(d.y), 3.5, 0, Math.PI * 2); ctx.fill();
+    if (d.label) {
+      ctx.fillStyle = d.color; ctx.font = 'bold 11px -apple-system, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText(d.label, X(d.x), Math.max(Y(d.y) - 6, 12));
+      ctx.font = '10px -apple-system, "Segoe UI", sans-serif';
+    }
+  });
+}
+
+// ================= Audio =================
+const audio = { ctx: null, master: null, rampOsc: null, rampGain: null, volume: 0.8 };
+function audioInit() {
+  try {
+    if (!audio.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { log('Audio indisponible dans ce navigateur'); return false; }
+      audio.ctx = new AC();
+      audio.master = audio.ctx.createGain();
+      audio.master.gain.value = audio.volume;
+      audio.master.connect(audio.ctx.destination);
+      audio.rampGain = audio.ctx.createGain();
+      audio.rampGain.gain.value = 0;
+      audio.rampGain.connect(audio.master);
+      audio.rampOsc = audio.ctx.createOscillator();
+      audio.rampOsc.type = 'triangle';
+      audio.rampOsc.frequency.value = 220;
+      audio.rampOsc.connect(audio.rampGain);
+      audio.rampOsc.start();
+    }
+    if (audio.ctx.state === 'suspended') audio.ctx.resume();
+    // iOS : joue le son même quand le commutateur silencieux est activé (si le navigateur le permet)
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    return true;
+  } catch (err) { log('Audio : ' + err.message); return false; }
+}
+function setVolume(v) {
+  audio.volume = v;
+  if (audio.master) audio.master.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.02);
+}
+// level < 0 : silence ; 0..1 : tonalité de 220 Hz à 880 Hz, de plus en plus forte
+function setRamp(level) {
+  if (!audio.ctx) return;
+  const t = audio.ctx.currentTime;
+  if (level < 0) { audio.rampGain.gain.setTargetAtTime(0, t, 0.03); return; }
+  audio.rampOsc.frequency.setTargetAtTime(220 * Math.pow(4, level), t, 0.03);
+  audio.rampGain.gain.setTargetAtTime(0.06 + 0.3 * level, t, 0.03);
+}
+function beep(freq, dur, vol, type) {
+  if (!audio.ctx) return;
+  const t = audio.ctx.currentTime;
+  const osc = audio.ctx.createOscillator();
+  const g = audio.ctx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.008);
+  g.gain.setValueAtTime(vol, t + dur - 0.04);
+  g.gain.linearRampToValueAtTime(0, t + dur);
+  osc.connect(g); g.connect(audio.master);
+  osc.start(t); osc.stop(t + dur + 0.02);
+}
+function parallelBeep() { beep(1400, 0.28, 0.9, 'triangle'); }
+function testSound() {
+  if (!audioInit()) return;
+  let level = 0;
+  const timer = setInterval(() => {
+    level += 0.04 / 1.6;
+    if (level >= 0.98) { clearInterval(timer); setRamp(-1); parallelBeep(); return; }
+    setRamp(level);
+  }, 40);
+}
+
+// ================= Squat monitor =================
+const sqCfg = { threshold: 90, angleMode: 'pitch', zoneStart: 0.55 };
+const GAUGE_MAX = 130;
+const STORE_KEY = 'squatSets.v1', CFG_KEY = 'squatCfg.v1', MAX_SETS = 10;
+const PHASE_LABEL = { top: 'Debout', down: 'Descente ↓', up: 'Remontée ↑' };
+let currentSet = null;
+
+const sq = {
+  record: $('sqRecord'), test: $('sqTest'), hint: $('sqHint'),
+  threshold: $('sqThreshold'), angle: $('sqAngle'), volume: $('sqVolume'),
+  history: $('sqHistory'), historyWrap: $('sqHistoryWrap'),
+  live: $('sqLive'), count: $('sqCount'), liveBody: $('sqLiveBody'),
+  reps: $('sqReps'), partial: $('sqPartial'), depth: $('sqDepth'), phase: $('sqPhase'),
+  gaugeFill: $('sqGaugeFill'), gaugeZone: $('sqGaugeZone'), gaugeMark: $('sqGaugeMark'),
+  liveChart: $('sqLiveChart'),
+  summary: $('sqSummary'), sumDate: $('sqSumDate'), stats: $('sqStats'), rows: $('sqRows'),
+  angleChart: $('sqAngleChart'), accelChart: $('sqAccelChart'), gyroChart: $('sqGyroChart'),
+};
+
+function sqHint(text, warn) { sq.hint.textContent = text; sq.hint.className = 'hint' + (warn ? ' warn' : ''); }
+
+function sqPlaceGauge() {
+  const th = sqCfg.threshold;
+  sq.gaugeMark.style.left = 'calc(' + (th / GAUGE_MAX * 100) + '% - 1px)';
+  sq.gaugeZone.style.left = (sqCfg.zoneStart * th / GAUGE_MAX * 100) + '%';
+  sq.gaugeZone.style.width = ((1 - sqCfg.zoneStart) * th / GAUGE_MAX * 100) + '%';
+}
+
+const engine = SquatEngine.create(sqCfg, {
+  onCountdown: (s) => {
+    sq.count.textContent = String(s);
+    if (s <= 3) beep(660, 0.09, 0.5, 'sine');
+  },
+  onCalibrated: (ref) => {
+    const p = ref.pitch.toFixed(1);
+    if (ref.spread > 5) sqHint('Référence debout : pitch ' + p + '°, mais tu as bougé pendant la calibration (±' + (ref.spread / 2).toFixed(0) + '°). Si les répétitions sont mal détectées, refais une série en restant immobile.', true);
+    else sqHint('Référence debout enregistrée (pitch ' + p + '°). C\'est parti !');
+  },
+  onGo: () => {
+    beep(1000, 0.3, 0.7, 'sine');
+    sq.count.hidden = true;
+    sq.liveBody.hidden = false;
+    sq.liveChart.hidden = false;
+    sq.reps.textContent = '0'; sq.partial.textContent = '0';
+  },
+  onTone: (level) => setRamp(level),
+  onParallel: () => {
+    parallelBeep();
+    sq.live.classList.add('flash');
+    setTimeout(() => sq.live.classList.remove('flash'), 350);
+  },
+  onSample: (p) => {
+    sq.reps.textContent = p.valid;
+    sq.partial.textContent = p.partial;
+    sq.depth.textContent = Math.round(p.depth) + '°';
+    sq.phase.textContent = PHASE_LABEL[p.phase];
+    sq.gaugeFill.style.width = Math.min(100, p.depth / GAUGE_MAX * 100) + '%';
+    sq.gaugeFill.style.background = p.depth >= sqCfg.threshold ? 'var(--accent)' : 'var(--blue)';
+    sqDrawLive();
+  },
+  onError: (msg) => { sqUi(false); sqHint(msg, true); sq.live.hidden = true; },
+});
+
+function sqDrawLive() {
+  const rec = engine.live();
+  if (!rec || !rec.T.length || currentView !== 'squat') return;
+  const tNow = rec.T[rec.T.length - 1];
+  plot(sq.liveChart, {
+    t: rec.T, xmin: Math.max(0, tNow - 10), xmax: Math.max(10, tNow),
+    ymin: -5, ymax: Math.max(120, sqCfg.threshold + 25),
+    hlines: [{ y: sqCfg.threshold, color: '#ffbd69', dash: true }],
+    lines: [{ y: rec.DEPTH, color: '#66d9c2' }],
+  });
+}
+
+function sqUi(active) {
+  sq.record.textContent = active ? '■ Stop' : '● Record';
+  sq.record.classList.toggle('active', active);
+  sq.threshold.disabled = active;
+  sq.angle.disabled = active;
+  // Pendant une série, on libère la place pour l'affichage en direct
+  $('sqThresholdWrap').hidden = active;
+  $('sqAngleWrap').hidden = active;
+  sq.historyWrap.hidden = active || loadSets().length === 0;
+}
+
+function sqReadSettings() {
+  const th = parseFloat(sq.threshold.value);
+  sqCfg.threshold = isFinite(th) ? Math.min(140, Math.max(40, th)) : 90;
+  sqCfg.angleMode = sq.angle.value === 'gravity' ? 'gravity' : 'pitch';
+  sqPlaceGauge();
+  try { localStorage.setItem(CFG_KEY, JSON.stringify({ th: sqCfg.threshold, mode: sqCfg.angleMode, vol: audio.volume })); } catch (_) {}
+}
+
+function sqToggleRecord() {
+  if (engine.state() === 'idle') {
+    if (performance.now() - lastSampleAt > 2000) {
+      sqHint('Aucune donnée du capteur : connecte la carte (ou lance la démo) avant de démarrer.', true);
+      return;
+    }
+    audioInit();
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { wakeLock = w; }).catch(() => {}); } catch (_) {}
+    sqReadSettings();
+    sqUi(true);
+    sq.summary.hidden = true;
+    sq.live.hidden = false;
+    sq.liveBody.hidden = true;
+    sq.liveChart.hidden = true;
+    sq.count.hidden = false;
+    sq.count.textContent = '5';
+    sq.phase.textContent = 'Mets-toi debout, immobile : calibration en cours…';
+    sq.gaugeFill.style.width = '0%';
+    sqHint('Reste debout et immobile pendant le compte à rebours.');
+    engine.start(performance.now(), 5);
+  } else {
+    sqStop();
+  }
+}
+
+function sqStop(reason) {
+  const wasState = engine.state();
+  const rec = engine.stop();
+  setRamp(-1);
+  sqUi(false);
+  sq.live.hidden = true;
+  if (rec && rec.T.length >= 10) {
+    const set = packSet(rec);
+    saveSet(set);
+    sqRefreshHistory(String(set.id));
+    sqShowSummary(set);
+    sqHint(reason || 'Série enregistrée.', !!reason);
+  } else {
+    sqHint(reason || (wasState === 'countdown' ? 'Calibration annulée.' : 'Série trop courte : rien enregistré.'), !!reason);
+  }
+}
+
+// Surveillance : si le capteur n'envoie plus rien pendant une série, on l'arrête en gardant les données.
+setInterval(() => {
+  if (engine.state() !== 'idle' && performance.now() - lastSampleAt > 2500) sqStop('Signal du capteur perdu : la série a été arrêtée.');
+}, 500);
+
+// ---- Stockage des séries ----
+function loadSets() {
+  try { const a = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); return Array.isArray(a) ? a : []; }
+  catch (_) { return []; }
+}
+function storeSets(sets) {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(sets)); return true; } catch (_) { return false; }
+}
+function saveSet(set) {
+  let sets = loadSets();
+  sets.unshift(set);
+  sets = sets.slice(0, MAX_SETS);
+  while (!storeSets(sets) && sets.length > 1) sets.pop();   // stockage plein : on retire les plus anciennes
+}
+function packSet(rec) {
+  const rd = (a, k) => a.map((v) => Math.round(v * k) / k);
+  const sum = SquatEngine.summarize(rec);
+  return {
+    id: Date.now(), date: new Date().toISOString(),
+    threshold: rec.threshold, angleMode: rec.angleMode, ref: rec.ref,
+    duration: rec.duration, partial: rec.partial, nValid: sum.valid,
+    reps: rec.reps.map((r) => ({
+      n: r.n, valid: r.valid, maxDepth: Math.round(r.maxDepth * 10) / 10,
+      t0: Math.round(r.t0 * 100) / 100, tBottom: Math.round(r.tBottom * 100) / 100, t1: Math.round(r.t1 * 100) / 100,
+      tParallel: r.tParallel === null ? null : Math.round(r.tParallel * 100) / 100,
+      descent: Math.round(r.descent * 100) / 100, ascent: Math.round(r.ascent * 100) / 100,
+      total: Math.round(r.total * 100) / 100, peakGyro: Math.round(r.peakGyro),
+    })),
+    tel: { T: rd(rec.T, 1000), AX: rd(rec.AX, 1000), AY: rd(rec.AY, 1000), AZ: rd(rec.AZ, 1000),
+           GX: rd(rec.GX, 10), GY: rd(rec.GY, 10), GZ: rd(rec.GZ, 10),
+           ROLL: rd(rec.ROLL, 10), PITCH: rd(rec.PITCH, 10), DEPTH: rd(rec.DEPTH, 10) },
+  };
+}
+function fmtDate(iso) {
+  try { return new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  catch (_) { return iso; }
+}
+function sqRefreshHistory(selectedId) {
+  const sets = loadSets();
+  sq.historyWrap.hidden = sets.length === 0;
+  sq.history.innerHTML = '';
+  const ph = document.createElement('option');
+  ph.value = ''; ph.textContent = 'Choisir une série…';
+  sq.history.appendChild(ph);
+  sets.forEach((s) => {
+    const o = document.createElement('option');
+    o.value = String(s.id);
+    o.textContent = fmtDate(s.date) + ' · ' + s.nValid + ' rep' + (s.nValid > 1 ? 's' : '');
+    sq.history.appendChild(o);
+  });
+  sq.history.value = selectedId || '';
+}
+
+// ---- Résumé ----
+function statCard(label, value, unit) {
+  return '<div class="card"><div class="label">' + label + '</div><div class="value" style="font-size:22px">' + value +
+         '</div><div class="unit">' + unit + '</div></div>';
+}
+function sqShowSummary(set) {
+  currentSet = set;
+  sq.summary.hidden = false;
+  const sum = SquatEngine.summarize(set);
+  const f = (v, d) => (v === null || v === undefined ? '—' : v.toFixed(d));
+  sq.sumDate.textContent = fmtDate(set.date) + ' · seuil ' + set.threshold + '° · angle : ' + (set.angleMode === 'gravity' ? 'gravité' : 'pitch');
+  sq.stats.innerHTML =
+    statCard('REPS VALIDES', sum.valid, sum.partial + ' incomplète' + (sum.partial > 1 ? 's' : '')) +
+    statCard('DURÉE', f(sum.duration, 0), 'secondes') +
+    statCard('PROFONDEUR', f(sum.avgDepth, 0), '° en moyenne') +
+    statCard('DESCENTE', f(sum.avgDescent, 2), 's en moyenne') +
+    statCard('REMONTÉE', f(sum.avgAscent, 2), 's en moyenne') +
+    statCard('RALENTISSEMENT', sum.slowdown === null ? '—' : (sum.slowdown > 0 ? '+' : '') + sum.slowdown.toFixed(0) + ' %',
+             sum.slowdown === null ? '3 reps valides min.' : 'dernière vs 1re remontée');
+  sq.rows.innerHTML = set.reps.length ? set.reps.map((r) =>
+    '<tr><td>' + r.n + '</td><td class="' + (r.valid ? 'ok' : 'ko') + '">' + (r.valid ? '✓' : '✗') + '</td><td>' +
+    r.maxDepth.toFixed(0) + '°</td><td>' + r.descent.toFixed(2) + ' s</td><td>' + r.ascent.toFixed(2) + ' s</td><td>' + r.peakGyro + '</td></tr>'
+  ).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Aucune répétition détectée</td></tr>';
+  sqRedrawSummary();
+  try { sq.summary.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
+}
+function sqRedrawSummary() {
+  const set = currentSet;
+  if (!set || sq.summary.hidden || currentView !== 'squat') return;
+  const T = set.tel.T, xmax = Math.max(set.duration, 1);
+  const bands = set.reps.map((r) => ({ x0: r.t0, x1: r.t1, color: r.valid ? 'rgba(102,217,194,0.10)' : 'rgba(255,127,159,0.13)' }));
+  const dots = set.reps.map((r) => ({ x: r.tBottom, y: r.maxDepth, label: String(r.n), color: r.valid ? '#66d9c2' : '#ff7f9f' }));
+  const maxD = set.reps.reduce((m, r) => Math.max(m, r.maxDepth), 0);
+  plot(sq.angleChart, {
+    t: T, xmin: 0, xmax: xmax, ymin: -5, ymax: Math.max(120, set.threshold + 25, maxD + 15),
+    bands: bands, dots: dots,
+    hlines: [{ y: set.threshold, color: '#ffbd69', dash: true }],
+    lines: [{ y: set.tel.DEPTH, color: '#66d9c2' }],
+  });
+  const ra = autoRange([set.tel.AX, set.tel.AY, set.tel.AZ], 0.5);
+  plot(sq.accelChart, { t: T, xmin: 0, xmax: xmax, ymin: ra[0], ymax: ra[1], bands: bands,
+    lines: [{ y: set.tel.AX, color: '#66d9c2' }, { y: set.tel.AY, color: '#79a8ff' }, { y: set.tel.AZ, color: '#ffbd69' }] });
+  const rg = autoRange([set.tel.GX, set.tel.GY, set.tel.GZ], 100);
+  plot(sq.gyroChart, { t: T, xmin: 0, xmax: xmax, ymin: rg[0], ymax: rg[1], bands: bands,
+    lines: [{ y: set.tel.GX, color: '#66d9c2' }, { y: set.tel.GY, color: '#79a8ff' }, { y: set.tel.GZ, color: '#ffbd69' }] });
+}
+
+// ---- Export CSV ----
+function exportCsv(set) {
+  const tel = set.tel, lines = ['t_s,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,roll_deg,pitch_deg,angle_deg,rep'];
+  for (let i = 0; i < tel.T.length; i++) {
+    let rep = '';
+    for (let k = 0; k < set.reps.length; k++) {
+      if (tel.T[i] >= set.reps[k].t0 && tel.T[i] <= set.reps[k].t1) { rep = set.reps[k].n; break; }
+    }
+    lines.push([tel.T[i], tel.AX[i], tel.AY[i], tel.AZ[i], tel.GX[i], tel.GY[i], tel.GZ[i],
+                tel.ROLL[i], tel.PITCH[i], tel.DEPTH[i], rep].join(','));
+  }
+  const csv = lines.join('\n');
+  const d = new Date(set.date), p2 = (n) => String(n).padStart(2, '0');
+  const name = 'squat_' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '_' + p2(d.getHours()) + p2(d.getMinutes()) + '.csv';
+  try {
+    if (typeof File === 'function' && navigator.canShare) {
+      const file = new File([csv], name, { type: 'text/csv' });
+      if (navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
+    }
+  } catch (_) {}
+  try {
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+  } catch (err) { log('Export impossible : ' + err.message); }
+}
+
+// ================= Navigation et événements =================
+function showView(name) {
+  currentView = name;
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+  if (name === 'dash') redraw(); else { sqRedrawSummary(); sqDrawLive(); }
 }
 
 window.addEventListener('unhandledrejection', (e) => log('Erreur : ' + (e.reason && e.reason.message || e.reason)));
-log('v5 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 $('connectBtn').addEventListener('click', () => (device && device.gatt && device.gatt.connected ? device.gatt.disconnect() : connect(false)));
 $('allBtn').addEventListener('click', () => connect(true));
 $('demoBtn').addEventListener('click', toggleDemo);
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => sendCommand(b.dataset.cmd)));
-window.addEventListener('resize', redraw);
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
+window.addEventListener('resize', () => { if (currentView === 'dash') redraw(); else { sqRedrawSummary(); sqDrawLive(); } });
+
+sq.record.addEventListener('click', sqToggleRecord);
+sq.test.addEventListener('click', testSound);
+sq.threshold.addEventListener('change', sqReadSettings);
+sq.angle.addEventListener('change', sqReadSettings);
+sq.volume.addEventListener('input', () => { setVolume(sq.volume.value / 100); });
+sq.volume.addEventListener('change', sqReadSettings);
+sq.history.addEventListener('change', () => {
+  const set = loadSets().filter((s) => String(s.id) === sq.history.value)[0];
+  if (set && engine.state() === 'idle') sqShowSummary(set);
+});
+$('sqExport').addEventListener('click', () => { if (currentSet) exportCsv(currentSet); });
+$('sqDelete').addEventListener('click', () => {
+  if (!currentSet || !confirm('Supprimer cette série ?')) return;
+  const rest = loadSets().filter((s) => s.id !== currentSet.id);
+  storeSets(rest);
+  currentSet = null;
+  sq.summary.hidden = true;
+  sqRefreshHistory('');
+});
+
+// Réglages mémorisés
+try {
+  const c = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+  if (c.th) sq.threshold.value = c.th;
+  if (c.mode) sq.angle.value = c.mode;
+  if (typeof c.vol === 'number') { sq.volume.value = Math.round(c.vol * 100); audio.volume = c.vol; }
+} catch (_) {}
+sqReadSettings();
+sqRefreshHistory('');
+
+log('v6 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 redraw();
+
 } catch (e) { window.__log('Erreur init : ' + e.name + ' · ' + e.message); } })();
 </script>
 </body>
