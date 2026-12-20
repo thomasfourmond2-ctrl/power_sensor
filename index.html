@@ -337,7 +337,7 @@
     if (lines.length > 8) lines.shift();
     el.textContent = lines.join('\n');
   };
-  window.__log('Page v8 chargée');
+  window.__log('Page v9 chargée');
   window.addEventListener('error', function (e) {
     window.__log('Erreur JS : ' + (e.message || 'sans détail') + ' (ligne ' + e.lineno + ')');
   });
@@ -583,6 +583,8 @@ var BenchEngine = (function () {
   var MIN_UP_S = 0.25;   // s : durée minimale d'une concentrique
   var MIN_ROM = 0.15;    // m : amplitude minimale d'une répétition (écarte le décrochage et le raccrochage)
   var ZN = 6;            // échantillons (0,24 s) pour déclarer la barre immobile
+  var SETTLE = 5;        // échantillons immobiles (0,3 s) qui terminent la mise en place après le décrochage
+  var ZD = 10;           // échantillons (0,4 s) de repos strict qui recalent la vitesse même si elle dérivait
   var ZL = 15;
   var ZQ = 38;           // échantillons (1,5 s) : immobilité imposée même si la vitesse intégrée est élevée           // échantillons (0,6 s) pour la voie de rattrapage
   var Z_STD = 0.010;     // g : bruit maximal de l'accélération verticale à l'arrêt (relevé si le capteur est plus bruité)
@@ -615,7 +617,7 @@ var BenchEngine = (function () {
     var pendV = 0, pendP = 0, pendA = 0, zStd = Z_STD, zExit = Z_EXIT_DEV, aMaxUp = 0, pUp0 = 0;
     // état de la détection
     var phase = 'idle', idxLow = 0, idxCalm = 0, idxMin = 0, idxDown = 0, idxUp0 = 0, idxPV = 0;
-    var pMin = 0, vMaxUp = 0, eccDetected = false, unrackSeen = false, projBufL = [], wBufL = [], bottomSince = 0;
+    var pMin = 0, vMaxUp = 0, eccDetected = false, setup = true, leftRest = false, stillCount = 0, vecBuf = [], projBufL = [], wBufL = [], bottomSince = 0;
 
     function clampG(x) { return Math.min(gRest0 * 1.012, Math.max(gRest0 * 0.988, x)); }   // le 1 g de référence ne peut pas s'écarter de plus de 1,2 % de la calibration
     function emit(name, a, b) {
@@ -670,9 +672,19 @@ var BenchEngine = (function () {
       rec.t0 = t;
       v = 0; p = 0; aPrev = 0; lastT = t; zupt = true; exitCount = 0; projBuf = []; wBuf = [];
       pendV = 0; pendP = 0; pendA = 0;
-      phase = 'idle'; idxLow = 0; idxCalm = 0; eccDetected = false; unrackSeen = false; projBufL = []; wBufL = [];
+      phase = 'idle'; idxLow = 0; idxCalm = 0; eccDetected = false; setup = true; leftRest = false; stillCount = 0; vecBuf = []; projBufL = []; wBufL = [];
       emit('onCalibrated', q);
       emit('onGo');
+    }
+
+    // Au repos, l'accéléromètre donne exactement la verticale : on y recale la direction suivie au gyroscope
+    // (elle a pu dériver pendant le décrochage ou les manipulations de la barre).
+    function snapUp() {
+      var sx = 0, sy = 0, sz = 0, i;
+      if (vecBuf.length < ZN) return;
+      for (i = 0; i < vecBuf.length; i++) { sx += vecBuf[i][0]; sy += vecBuf[i][1]; sz += vecBuf[i][2]; }
+      var m = [sx / vecBuf.length, sy / vecBuf.length, sz / vecBuf.length];
+      if (Math.abs(norm3(m[0], m[1], m[2]) / gRest - 1) < 0.02) up = unit(m);
     }
 
     function finishRep(idx, ts) {
@@ -685,10 +697,10 @@ var BenchEngine = (function () {
       // Une vraie répétition est précédée d'une descente franche (≥ 10 cm). Sans elle, le premier mouvement de la
       // série est le décrochage des supports : il ne compte pas.
       var ecc = eccDetected && -pMin >= 0.10;
-      if (!unrackSeen) {                    // 1er mouvement de la série
-        unrackSeen = true;
-        if (!ecc && romConc / (ts - tUp0) < 0.25) { eccDetected = false; return; }
-      }
+      // Tant que la mise en place n'est pas finie (décrochage, placement au-dessus de la poitrine), seul un mouvement
+      // précédé d'une vraie descente compte comme une répétition.
+      if (setup && !ecc) { eccDetected = false; return; }
+      if (ecc) setup = false;
       var romDesc = ecc ? -pMin : null;
       var valid = !(romDesc !== null && romConc < 0.7 * romDesc);
       var rep = {
@@ -742,8 +754,11 @@ var BenchEngine = (function () {
       var proj = s.ax * up[0] + s.ay * up[1] + s.az * up[2];
 
       // 2) barre immobile ? (recale la vitesse à zéro et le 1 g de référence)
-      projBuf.push(proj); if (projBuf.length > ZL) projBuf.shift();
-      projBufL.push(proj); if (projBufL.length > ZQ) projBufL.shift();
+      // L'immobilité se juge sur la NORME de l'accélération (= 1 g au repos) : elle ne dépend pas de l'inclinaison
+      // estimée de la verticale, donc ni un décrochage ni un mouvement latéral ne la perturbent.
+      projBuf.push(nA); if (projBuf.length > ZL) projBuf.shift();
+      projBufL.push(nA); if (projBufL.length > ZQ) projBufL.shift();
+      vecBuf.push([s.ax, s.ay, s.az]); if (vecBuf.length > ZN) vecBuf.shift();
       wBufL.push(wm); if (wBufL.length > ZQ) wBufL.shift();
       wBuf.push(wm); if (wBuf.length > ZL) wBuf.shift();
       if (!zupt) {
@@ -753,18 +768,27 @@ var BenchEngine = (function () {
             Math.abs(mean(recent) / gRest - 1) < Z_DEV && Math.abs(v) < Z_V) enter = true;
         else if (projBuf.length >= ZL && std(projBuf) < zStd && Math.max.apply(null, wBuf) < Z_W &&
                  Math.abs(mean(projBuf) / gRest - 1) < Z_DEV_LONG && Math.abs(v) < Z_V_LONG) enter = true;
+        else if (projBuf.length >= ZD && std(projBuf.slice(-ZD)) < zStd && Math.max.apply(null, wBuf.slice(-ZD)) < Z_W &&
+                 Math.abs(mean(projBuf.slice(-ZD)) / gRest - 1) < Z_DEV) {
+          // 0,4 s de vrai repos (norme = 1 g, aucune rotation) : on s'arrête même si la vitesse intégrée dérivait
+          enter = true;
+          if (Math.abs(v) >= Z_V_LONG) { phase = 'idle'; eccDetected = false; }
+        }
         else if (projBufL.length >= ZQ && std(projBufL) < zStd && Math.max.apply(null, wBufL) < Z_W &&
                  Math.abs(mean(projBufL) / gRest - 1) < Z_DEV_LONG) {
           // 1,5 s sans la moindre accélération : la barre est à l'arrêt, la vitesse intégrée est une dérive
           enter = true; phase = 'idle'; eccDetected = false;
         }
-        if (enter) { zupt = true; exitCount = 0; pendV = 0; pendP = 0; pendA = 0; gRest = clampG(mean(projBuf.slice(-ZN))); }
+        if (enter) {
+          zupt = true; exitCount = 0; pendV = 0; pendP = 0; pendA = 0; gRest = clampG(mean(projBuf.slice(-ZN)));
+          snapUp();
+        }
       }
 
       // 3) accélération verticale, vitesse, position
       var aV = (proj / gRest - 1) * G;
       if (zupt) {
-        if (Math.abs(proj / gRest - 1) > zExit || wm > Z_EXIT_W) {
+        if (Math.abs(nA / gRest - 1) > zExit || wm > Z_EXIT_W) {
           // début de mouvement possible : on intègre « en attente » pour ne pas perdre ces échantillons
           exitCount++;
           var pv0 = pendV;
@@ -773,7 +797,8 @@ var BenchEngine = (function () {
           pendA = aV;
         } else {
           exitCount = 0; pendV = 0; pendP = 0; pendA = 0;
-          if (Math.abs(proj / gRest - 1) < 0.004) gRest = clampG(gRest + 0.003 * (proj - gRest));   // recalage très lent, uniquement au vrai repos
+          if (Math.abs(nA / gRest - 1) < 0.004) gRest = clampG(gRest + 0.003 * (nA - gRest));
+          if (Math.abs(nA / gRest - 1) < 0.01 && wm < Z_W) up = unit([up[0] + 0.15 * (s.ax / nA - up[0]), up[1] + 0.15 * (s.ay / nA - up[1]), up[2] + 0.15 * (s.az / nA - up[2])]);   // recalage très lent, uniquement au vrai repos
         }
         if (exitCount >= 2) {                 // sortie confirmée : on récupère ce qui a été intégré
           zupt = false; v = pendV; p = p + pendP; aPrev = pendA;
@@ -786,6 +811,8 @@ var BenchEngine = (function () {
       }
       if (zupt && phase === 'idle') p = 0;
 
+      if (zupt) stillCount++; else { stillCount = 0; leftRest = true; }
+      if (setup && leftRest && stillCount >= SETTLE) setup = false;   // la barre s'est stabilisée : la mise en place est finie
       aSm2 = aSm1; aSm1 = aV;
       var idx = rec.T.length;
       rec.T.push(ts); rec.AX.push(s.ax); rec.AY.push(s.ay); rec.AZ.push(s.az);
@@ -2423,7 +2450,7 @@ bnRefreshHistory('');
 gmInitSettings();
 gmRefreshHistory('');
 
-log('v8 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
+log('v9 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 redraw();
 
 } catch (e) { window.__log('Erreur init : ' + e.name + ' · ' + e.message); } })();
