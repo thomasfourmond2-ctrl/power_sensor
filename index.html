@@ -142,14 +142,15 @@
       <div class="row">
         <button id="sqRecord" class="rec">● Record</button>
         <button id="sqTest" class="ghost">Tester le son</button>
+        <button id="sqPar" class="ghost">Régler la parallèle</button>
       </div>
       <div id="sqHint" class="hint">Fixe le capteur sur la cuisse, appuie sur Record, puis reste debout et immobile pendant le compte à rebours de 5 s : cette position sert de référence. Le son monte en tonalité en approchant du seuil, puis un bip retentit quand la cuisse passe la parallèle.</div>
       <div class="settings" style="margin-top:12px">
         <label id="sqThresholdWrap">SEUIL PARALLÈLE (°)<input id="sqThreshold" type="number" inputmode="numeric" min="40" max="140" step="1" value="90"></label>
         <label id="sqAngleWrap">ANGLE MESURÉ
           <select id="sqAngle">
-            <option value="pitch">Pitch</option>
-            <option value="gravity">Gravité (auto)</option>
+            <option value="gravity">Gravité (recommandé)</option>
+            <option value="pitch">Pitch (dépend de la fixation)</option>
           </select>
         </label>
         <label class="wide">VOLUME<input id="sqVolume" type="range" min="0" max="100" value="80"></label>
@@ -337,7 +338,7 @@
     if (lines.length > 8) lines.shift();
     el.textContent = lines.join('\n');
   };
-  window.__log('Page v11 chargée');
+  window.__log('Page v12 chargée');
   window.addEventListener('error', function (e) {
     window.__log('Erreur JS : ' + (e.message || 'sans détail') + ' (ligne ' + e.lineno + ')');
   });
@@ -589,9 +590,9 @@ var BenchEngine = (function () {
   var ZQ = 38;           // échantillons (1,5 s) : immobilité imposée même si la vitesse intégrée est élevée           // échantillons (0,6 s) pour la voie de rattrapage
   var Z_STD = 0.010;     // g : bruit maximal de l'accélération verticale à l'arrêt (relevé si le capteur est plus bruité)
   var Z_W = 5;           // °/s : rotation maximale à l'arrêt
-  var Z_DEV = 0.015;     // g : écart maximal à la référence de repos pour entrer dans l'état « immobile »
+  var Z_DEV = 0.008;     // g : écart maximal à la référence de repos pour entrer dans l'état « immobile »
   var Z_V = 0.10;        // m/s : on ne recale pas la vitesse si elle dépasse ça (barre en mouvement lent)
-  var Z_DEV_LONG = 0.025; // g et m/s : critères élargis de la voie de rattrapage (immobilité longue)
+  var Z_DEV_LONG = 0.015; // g et m/s : critères élargis de la voie de rattrapage (immobilité longue)
   var Z_V_LONG = 0.15;
   var Z_EXIT_DEV = 0.012; // g : écart qui sort de l'état « immobile » (relevé si le capteur est plus bruité)
   var Z_EXIT_W = 8;      // °/s
@@ -619,7 +620,7 @@ var BenchEngine = (function () {
     var phase = 'idle', idxLow = 0, idxCalm = 0, idxMin = 0, idxDown = 0, idxUp0 = 0, idxPV = 0;
     var pMin = 0, vMaxUp = 0, eccDetected = false, setup = true, leftRest = false, stillCount = 0, vecBuf = [], projBufL = [], wBufL = [], bottomSince = 0;
 
-    function clampG(x) { return Math.min(gRest0 * 1.05, Math.max(gRest0 * 0.95, x)); }   // le 1 g de référence (biais du capteur compris) ne s'écarte pas de plus de 5 % de la calibration
+    function clampG(x) { return Math.min(gRest0 * 1.012, Math.max(gRest0 * 0.988, x)); }   // le 1 g de référence ne peut pas s'écarter de plus de 1,2 % de la calibration
     function emit(name, a, b) {
       if (!cb[name]) return;
       try { cb[name](a, b); }
@@ -773,8 +774,7 @@ var BenchEngine = (function () {
           // 0,4 s de vrai repos (norme = 1 g, aucune rotation) : on s'arrête même si la vitesse intégrée dérivait
           enter = true;
           if (Math.abs(v) >= Z_V_LONG) {
-            // en montée : la décélération n'a pas été vue, la répétition se termine ici (v = 0 la fait finir)
-            if (phase !== 'up') { phase = 'idle'; eccDetected = false; }
+            phase = 'idle'; eccDetected = false;
           }
         }
         else if (projBufL.length >= ZQ && std(projBufL) < zStd && Math.max.apply(null, wBufL) < Z_W &&
@@ -813,9 +813,6 @@ var BenchEngine = (function () {
         v = vNew; aPrev = aV;
       }
       if (zupt && phase === 'idle') p = 0;
-      if (Math.abs(v) > 2.0 || Math.abs(p) > 1.2) {   // impossible pour un développé couché : l'intégration a divergé, on repart de zéro
-        v = 0; p = 0; aPrev = 0; phase = 'idle'; eccDetected = false;
-      }
 
       if (zupt) stillCount++; else { stillCount = 0; leftRest = true; }
       if (setup && leftRest && stillCount >= SETTLE) setup = false;   // la barre s'est stabilisée : la mise en place est finie
@@ -1129,6 +1126,8 @@ const COLORS = { X: '#66d9c2', Y: '#79a8ff', Z: '#ffbd69', Roll: '#c69cff', Pitc
 const $ = (id) => document.getElementById(id);
 const series = { X: [], Y: [], Z: [], Roll: [], Pitch: [], GX: [], GY: [], GZ: [] };
 let currentView = 'dash';
+let capBuf = null;         // échantillons collectés pendant un réglage (parallèle)
+let demoSqForce = null;    // démo : profondeur imposée pendant le réglage de la parallèle
 let lastSampleAt = -1e9;   // aucune donnée reçue pour l'instant
 
 // ================= Tableau de bord =================
@@ -1218,6 +1217,7 @@ function handleSample(d) {
   try { engine.feed(d, now); } catch (err) { log('Erreur squat : ' + err.message); }
   try { bEngine.feed(d, now); } catch (err) { log('Erreur bench : ' + err.message); }
   try { gmFeed(d, now); } catch (err) { log('Erreur tempo : ' + err.message); }
+  if (capBuf) capBuf.push({ t: now, ax: d.ax, ay: d.ay, az: d.az });
 }
 function parsePacket(dv) {
   return {
@@ -1369,7 +1369,7 @@ function demoSample(dt) {
   // Squats simulés : cuisse verticale debout (pitch ≈ -85°), qui bascule vers l'horizontale en descente.
   const running = engine.state() === 'running';
   demoSqT = running ? demoSqT + dt : 0;
-  const depth = running ? demoDepth(demoSqT) : 0;
+  const depth = demoSqForce !== null ? demoSqForce : (running ? demoDepth(demoSqT) : 0);
   const noise = () => (Math.random() - 0.5) * 0.6;
   const pitch = -85 + depth + noise();
   const p = pitch * Math.PI / 180;
@@ -1539,14 +1539,14 @@ function testSound() {
 }
 
 // ================= Squat monitor =================
-const sqCfg = { threshold: 90, angleMode: 'pitch', zoneStart: 0.55 };
+const sqCfg = { threshold: 90, angleMode: 'gravity', zoneStart: 0.55 };
 const GAUGE_MAX = 130;
-const STORE_KEY = 'squatSets.v1', CFG_KEY = 'squatCfg.v1', MAX_SETS = 10;
+const STORE_KEY = 'squatSets.v1', CFG_KEY = 'squatCfg.v2', MAX_SETS = 10;
 const PHASE_LABEL = { top: 'Debout', down: 'Descente ↓', up: 'Remontée ↑' };
 let currentSet = null;
 
 const sq = {
-  record: $('sqRecord'), test: $('sqTest'), hint: $('sqHint'),
+  record: $('sqRecord'), test: $('sqTest'), par: $('sqPar'), hint: $('sqHint'),
   threshold: $('sqThreshold'), angle: $('sqAngle'), volume: $('sqVolume'),
   history: $('sqHistory'), historyWrap: $('sqHistoryWrap'),
   live: $('sqLive'), count: $('sqCount'), liveBody: $('sqLiveBody'),
@@ -1630,6 +1630,51 @@ function sqReadSettings() {
   sqCfg.angleMode = sq.angle.value === 'gravity' ? 'gravity' : 'pitch';
   sqPlaceGauge();
   try { localStorage.setItem(CFG_KEY, JSON.stringify({ th: sqCfg.threshold, mode: sqCfg.angleMode, vol: audio.volume })); } catch (_) {}
+}
+
+// ---- Réglage de la parallèle : mesure l'angle réel entre « debout » et « ta » parallèle, quelle que soit la fixation ----
+function holdCapture(secs, onTick) {
+  return new Promise((resolve) => {
+    capBuf = [];
+    let n = secs;
+    onTick(n); beep(660, 0.09, 0.5, 'sine');
+    const step = () => {
+      n--;
+      if (n > 0) { onTick(n); beep(660, 0.09, 0.5, 'sine'); setTimeout(step, 1000); return; }
+      beep(1000, 0.2, 0.6, 'sine');
+      const now = performance.now();
+      const win = capBuf.filter((x) => now - x.t < 1000);
+      capBuf = null;
+      resolve(GameEngine.avgUnit(win));
+    };
+    setTimeout(step, 1000);
+  });
+}
+let sqParBusy = false;
+async function sqCalibrateParallel() {
+  if (sqParBusy || engine.state() !== 'idle') return;
+  if (bEngine.state() !== 'idle' || gEngine.state() === 'countdown' || gEngine.state() === 'running') { sqHint('Arrête la série en cours avant le réglage.', true); return; }
+  if (performance.now() - lastSampleAt > 2000) { sqHint('Aucune donnée du capteur : connecte la carte (ou lance la démo) avant le réglage.', true); return; }
+  sqParBusy = true;
+  audioInit();
+  sq.par.disabled = true; sq.record.disabled = true;
+  try {
+    demoSqForce = 0;
+    const stand = await holdCapture(4, (n) => sqHint('1/2 · Tiens-toi debout, immobile… mesure dans ' + n + ' s'));
+    if (!stand || stand.n < 5 || stand.spread > 8) { sqHint('Tu as bougé pendant la mesure debout. Réessaie en restant immobile.', true); return; }
+    demoSqForce = 95;
+    const par = await holdCapture(6, (n) => sqHint('2/2 · Descends à TA parallèle et garde la position… mesure dans ' + n + ' s'));
+    if (!par || par.n < 5 || par.spread > 8) { sqHint('Tu as bougé pendant la mesure en bas. Réessaie en gardant la position.', true); return; }
+    const c = Math.max(-1, Math.min(1, stand.u[0] * par.u[0] + stand.u[1] * par.u[1] + stand.u[2] * par.u[2]));
+    const deg = Math.acos(c) * 180 / Math.PI;
+    if (deg < 30 || deg > 140) { sqHint('Angle mesuré improbable (' + deg.toFixed(0) + '°). Vérifie la fixation du capteur et réessaie.', true); return; }
+    sq.angle.value = 'gravity';
+    sq.threshold.value = String(Math.round(deg));
+    sqReadSettings();
+    sqHint('Parallèle réglée : seuil ' + Math.round(deg) + '° (mesuré entre debout et ta position basse). Tu peux lancer Record.');
+  } finally {
+    demoSqForce = null; sqParBusy = false; sq.par.disabled = false; sq.record.disabled = false;
+  }
 }
 
 function sqToggleRecord() {
@@ -2383,6 +2428,7 @@ window.addEventListener('resize', redrawView);
 
 sq.record.addEventListener('click', sqToggleRecord);
 sq.test.addEventListener('click', testSound);
+sq.par.addEventListener('click', sqCalibrateParallel);
 sq.threshold.addEventListener('change', sqReadSettings);
 sq.angle.addEventListener('change', sqReadSettings);
 sq.volume.addEventListener('input', () => { setVolume(sq.volume.value / 100); $('bnVolume').value = sq.volume.value; $('gmVolume').value = sq.volume.value; });
@@ -2456,7 +2502,7 @@ bnRefreshHistory('');
 gmInitSettings();
 gmRefreshHistory('');
 
-log('v11 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
+log('v12 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 redraw();
 
 } catch (e) { window.__log('Erreur init : ' + e.name + ' · ' + e.message); } })();
