@@ -79,6 +79,20 @@
   th:first-child, td:first-child { text-align: left; }
   .ok { color: var(--accent); font-weight: 800; }
   .ko { color: var(--pink); font-weight: 800; }
+  .live3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+  .gm-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+  .gm-head .r { text-align: right; }
+  .gm-name { font-size: 15px; font-weight: 700; }
+  .gm-ring { position: relative; width: 64px; height: 64px; }
+  .gm-ring svg { width: 64px; height: 64px; transform: rotate(-90deg); }
+  .gm-ring .num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .gm-reps { text-align: center; color: var(--muted); font-size: 13px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .gm-reps b { color: var(--text); }
+  .gm-load { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 8px; }
+  .gm-load button { width: 40px; height: 40px; border-radius: 20px; padding: 0; font-size: 22px; }
+  .gm-load span { font-size: 22px; font-weight: 800; min-width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
+  .gm-pos { height: 10px; background: #0f1520; border-radius: 5px; position: relative; margin: 14px 0 4px; }
+  .gm-pos i { position: absolute; top: -3px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; }
   .legend span { font-weight: 800; margin-right: 8px; }
 </style>
 </head>
@@ -97,8 +111,10 @@
   </div>
 
   <div class="tabs">
-    <button class="tab active" data-view="dash">Tableau de bord</button>
-    <button class="tab" data-view="squat">Squat monitor</button>
+    <button class="tab active" data-view="dash">Données</button>
+    <button class="tab" data-view="squat">Squat</button>
+    <button class="tab" data-view="bench">Bench</button>
+    <button class="tab" data-view="game">Tempo</button>
   </div>
 
   <!-- ===== Tableau de bord ===== -->
@@ -178,6 +194,137 @@
     </div>
   </section>
 
+  <!-- ===== Bench monitor ===== -->
+  <section id="view-bench" class="view">
+    <div class="panel">
+      <div class="row">
+        <button id="bnRecord" class="rec">● Record</button>
+        <button id="bnTest" class="ghost">Tester le son</button>
+      </div>
+      <div id="bnHint" class="hint">Fixe le capteur sur la barre (solidement, sans qu'il puisse bouger ni tourner), pose la barre sur les supports, appuie sur Record et ne touche plus à la barre pendant le compte à rebours de 5 s : c'est la calibration. Au « GO », décroche et fais ta série.</div>
+      <div class="settings" style="margin-top:12px">
+        <label id="bnLoadWrap">CHARGE (kg, facultatif)<input id="bnLoad" type="number" inputmode="decimal" min="0" max="500" step="0.5" placeholder="—"></label>
+        <label id="bnBeepWrap">BIP À CHAQUE REP
+          <select id="bnBeep"><option value="1">Oui</option><option value="0">Non</option></select>
+        </label>
+        <label class="wide"><span>VOLUME</span><input id="bnVolume" type="range" min="0" max="100" value="80"></label>
+        <label class="wide" id="bnHistoryWrap" hidden>SÉRIES ENREGISTRÉES<select id="bnHistory"></select></label>
+      </div>
+    </div>
+
+    <div class="panel" id="bnLive" hidden>
+      <div id="bnCount" class="count" hidden>5</div>
+      <div id="bnLiveBody">
+        <div class="live-top">
+          <div><div class="label">RÉPÉTITIONS</div><div id="bnReps" class="big">0</div></div>
+          <div><div class="label">INCOMPLÈTES</div><div id="bnPartial" class="mid" style="color:var(--pink)">0</div></div>
+          <div><div class="label">VITESSE</div><div id="bnVel" class="mid">0.00</div><div class="unit">m/s</div></div>
+        </div>
+        <div class="live3">
+          <div><div class="label">DERNIÈRE REP</div><div id="bnLastMcv" class="mid" style="color:var(--orange)">—</div><div class="unit">m/s moyenne</div></div>
+          <div><div class="label">PIC</div><div id="bnLastPv" class="mid" style="color:var(--blue)">—</div><div class="unit">m/s</div></div>
+          <div><div class="label">PERTE</div><div id="bnLoss" class="mid" style="color:var(--violet)">—</div><div class="unit">vs meilleure</div></div>
+        </div>
+      </div>
+      <div id="bnPhase" class="phase" style="margin-top:8px"></div>
+      <canvas id="bnLiveChart" style="height:150px"></canvas>
+    </div>
+
+    <div id="bnSummary" hidden>
+      <div class="panel">
+        <div class="label">RÉSUMÉ DE LA SÉRIE</div>
+        <div id="bnSumDate" class="hint" style="margin:4px 0 10px"></div>
+        <div class="cards" id="bnStats" style="margin-bottom:0"></div>
+      </div>
+      <div class="panel">
+        <div class="label" style="margin-bottom:6px">RÉPÉTITIONS</div>
+        <table>
+          <thead><tr><th>#</th><th>MOY. m/s</th><th>PIC m/s</th><th>↓ DESC.</th><th>↑ MONTÉE</th><th>AMPL.</th></tr></thead>
+          <tbody id="bnRows"></tbody>
+        </table>
+      </div>
+      <div class="panel"><div class="chart-title"><span>VITESSE DE LA BARRE</span><span>m/s · montée = positif</span></div><canvas id="bnVelChart" style="height:190px"></canvas></div>
+      <div class="panel"><div class="chart-title"><span>POSITION DE LA BARRE</span><span>cm depuis le haut</span></div><canvas id="bnPosChart"></canvas></div>
+      <div class="panel"><div class="chart-title"><span>ACCÉLÉRATION VERTICALE</span><span>m/s²</span></div><canvas id="bnAccChart"></canvas></div>
+      <div class="panel row">
+        <button id="bnExport" class="ghost">Exporter CSV</button>
+        <button id="bnDelete" class="ghost">Supprimer cette série</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Mode tempo ===== -->
+  <section id="view-game" class="view">
+    <div class="panel" id="gmSetup">
+      <div class="row">
+        <button id="gmStart" class="rec">▶ Démarrer</button>
+        <button id="gmCal" class="ghost">⚙ Réglage</button>
+      </div>
+      <div id="gmHint" class="hint">Fixe le capteur sur l'avant-bras. Commence par « Réglage » pour calibrer ton mouvement (extension à un bras à la poulie haute), puis « Démarrer » : suis la piste avec la bille, en respectant le tempo.</div>
+      <div id="gmPosWrap" hidden>
+        <div class="label" style="margin-top:12px">POSITION ACTUELLE (0 % départ · 100 % fin de mouvement)</div>
+        <div class="gm-pos"><i id="gmPosDot" style="left:0%"></i></div>
+      </div>
+      <div class="settings" id="gmSettings" style="margin-top:12px">
+        <label>MONTÉE / EFFORT (s)<input id="gmConc" type="number" inputmode="decimal" min="0.5" max="10" step="0.5" value="2"></label>
+        <label>PAUSE HAUT (s)<input id="gmTop" type="number" inputmode="decimal" min="0" max="10" step="0.5" value="1"></label>
+        <label>RETOUR (s)<input id="gmEcc" type="number" inputmode="decimal" min="0.5" max="10" step="0.5" value="3"></label>
+        <label>PAUSE BAS (s)<input id="gmBot" type="number" inputmode="decimal" min="0" max="10" step="0.5" value="0.5"></label>
+        <label>RÉPÉTITIONS<input id="gmReps" type="number" inputmode="numeric" min="1" max="50" step="1" value="10"></label>
+        <label>TOLÉRANCE
+          <select id="gmTol"><option value="0.18">Facile</option><option value="0.12" selected>Normale</option><option value="0.08">Difficile</option></select>
+        </label>
+        <label>CHARGE (kg)<input id="gmLoad" type="number" inputmode="decimal" min="0" max="300" step="0.5" placeholder="—"></label>
+        <label>SONS<select id="gmSound"><option value="1">Oui</option><option value="0">Non</option></select></label>
+        <label class="wide"><span>VOLUME</span><input id="gmVolume" type="range" min="0" max="100" value="80"></label>
+        <label class="wide" id="gmHistoryWrap" hidden>SÉRIES ENREGISTRÉES<select id="gmHistory"></select></label>
+      </div>
+    </div>
+
+    <div class="panel" id="gmCalPanel" hidden>
+      <div class="label" id="gmCalStep">RÉGLAGE · ÉTAPE 1 / 2</div>
+      <div id="gmCalText" class="hint" style="font-size:14px;color:var(--text)"></div>
+      <div id="gmCalCount" class="count" hidden>3</div>
+      <div class="row" style="margin-top:12px">
+        <button id="gmCalGo">Prêt : lancer le décompte</button>
+        <button id="gmCalCancel" class="ghost">Annuler</button>
+      </div>
+    </div>
+
+    <div class="panel" id="gmLive" hidden>
+      <div class="gm-head">
+        <div><div class="gm-name">Triceps · poulie haute</div><div class="unit" id="gmTempoLbl"></div></div>
+        <div class="gm-ring">
+          <svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="25" fill="none" stroke="#2a3749" stroke-width="5"></circle><circle id="gmRing" cx="30" cy="30" r="25" fill="none" stroke="#ffbd69" stroke-width="5" stroke-linecap="round" stroke-dasharray="157.08" stroke-dashoffset="0"></circle></svg>
+          <div class="num" id="gmRingNum">5</div>
+        </div>
+        <div class="r"><div class="label">RÉPÉTITION</div><div class="mid" id="gmRepLbl">0/10</div></div>
+      </div>
+      <canvas id="gmCanvas" style="height:300px;margin-top:8px;border-radius:12px"></canvas>
+      <div class="gm-load"><button id="gmLoadMinus" class="ghost">−</button><span id="gmLoadLbl">— kg</span><button id="gmLoadPlus" class="ghost">+</button></div>
+    </div>
+
+    <div id="gmSummary" hidden>
+      <div class="panel">
+        <div class="label">RÉSUMÉ DE LA SÉRIE</div>
+        <div id="gmSumDate" class="hint" style="margin:4px 0 10px"></div>
+        <div class="cards" id="gmStats" style="margin-bottom:0"></div>
+      </div>
+      <div class="panel">
+        <div class="label" style="margin-bottom:6px">RÉPÉTITIONS</div>
+        <table>
+          <thead><tr><th>#</th><th>SOMMET</th><th>CREUX</th><th>DANS LA PISTE</th><th>POINTS</th></tr></thead>
+          <tbody id="gmRows"></tbody>
+        </table>
+      </div>
+      <div class="panel"><div class="chart-title"><span>TEMPO <span class="legend"><span style="color:#93a2b8">cible</span><span style="color:#66d9c2">réel</span></span></span><span>% du mouvement</span></div><canvas id="gmChart" style="height:200px"></canvas></div>
+      <div class="panel row">
+        <button id="gmExport" class="ghost">Exporter CSV</button>
+        <button id="gmDelete" class="ghost">Supprimer cette série</button>
+      </div>
+    </div>
+  </section>
+
 <script>
 // Petit script de contrôle, volontairement en syntaxe très ancienne :
 // il affiche la version de la page et toute erreur de chargement des scripts suivants.
@@ -190,7 +337,7 @@
     if (lines.length > 8) lines.shift();
     el.textContent = lines.join('\n');
   };
-  window.__log('Page v6 chargée');
+  window.__log('Page v8 chargée');
   window.addEventListener('error', function (e) {
     window.__log('Erreur JS : ' + (e.message || 'sans détail') + ' (ligne ' + e.lineno + ')');
   });
@@ -410,6 +557,516 @@ var SquatEngine = (function () {
 
 </script>
 <script>
+// Moteur de mesure de la vitesse de barre (développé couché) à partir d'une centrale inertielle fixée à la barre.
+//
+// Principe :
+//  1. Calibration pendant le compte à rebours, barre immobile sur les supports : direction de la gravité,
+//     biais du gyroscope.
+//  2. La direction « verticale » est suivie en continu avec le gyroscope (la barre tourne un peu), corrigée
+//     doucement par l'accéléromètre quand la barre est presque immobile.
+//  3. Accélération verticale = projection de l'accélération mesurée sur la verticale, moins 1 g.
+//  4. Intégration → vitesse, puis position. Dès que la barre est immobile (supports, lockout, pause poitrine),
+//     la vitesse est remise à zéro et le 1 g de référence est recalé : ça évite la dérive.
+//  5. Une répétition = une phase concentrique (vitesse positive) d'au moins 15 cm, éventuellement précédée
+//     d'une descente détectée.
+// Aucune dépendance au DOM. Syntaxe simple (var / function) pour les vieux WebKit.
+var BenchEngine = (function () {
+  'use strict';
+
+  var G = 9.80665;
+  var D2R = Math.PI / 180;
+  var CAL_MS = 1500;
+  var V_START = 0.10;    // m/s : descente franche (vitesse négative)
+  var V_UP = 0.06;       // m/s : début d'une phase concentrique
+  var V_END = 0.03;      // m/s : fin de la concentrique (barre quasi arrêtée en haut)
+  var V_QUIET = 0.02;    // m/s : vitesse considérée comme nulle pour repérer les débuts de phase
+  var MIN_UP_S = 0.25;   // s : durée minimale d'une concentrique
+  var MIN_ROM = 0.15;    // m : amplitude minimale d'une répétition (écarte le décrochage et le raccrochage)
+  var ZN = 6;            // échantillons (0,24 s) pour déclarer la barre immobile
+  var ZL = 15;           // échantillons (0,6 s) pour la voie de rattrapage
+  var Z_STD = 0.010;     // g : bruit maximal de l'accélération verticale à l'arrêt (relevé si le capteur est plus bruité)
+  var Z_W = 5;           // °/s : rotation maximale à l'arrêt
+  var Z_DEV = 0.008;     // g : écart maximal à la référence de repos pour entrer dans l'état « immobile »
+  var Z_V = 0.10;        // m/s : on ne recale pas la vitesse si elle dépasse ça (barre en mouvement lent)
+  var Z_DEV_LONG = 0.015; // g et m/s : critères élargis de la voie de rattrapage (immobilité longue)
+  var Z_V_LONG = 0.15;
+  var Z_EXIT_DEV = 0.012; // g : écart qui sort de l'état « immobile » (relevé si le capteur est plus bruité)
+  var Z_EXIT_W = 8;      // °/s
+  var UP_K = 0.02;       // gain de la correction de la verticale par l'accéléromètre
+
+  function norm3(a, b, c) { return Math.sqrt(a * a + b * b + c * c); }
+  function unit(v) { var n = norm3(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; }
+  function mean(a) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i]; return a.length ? s / a.length : 0; }
+  function std(a) { var m = mean(a), s = 0; for (var i = 0; i < a.length; i++) s += (a[i] - m) * (a[i] - m); return a.length ? Math.sqrt(s / a.length) : 0; }
+  function avgOf(arr) { return arr.length ? mean(arr) : null; }
+
+  function create(cfg, cb) {
+    cfg = cfg || {};
+    cb = cb || {};
+
+    var state = 'idle';            // idle | countdown | running
+    var calEnd = 0, calBuf = [], lastSecs = null;
+    var rec = null;
+    // état du capteur
+    var up = [0, 0, 1], gRest = 1, gRest0 = 1, gb = [0, 0, 0];
+    var v = 0, p = 0, aPrev = 0, lastT = 0, zupt = true, exitCount = 0, projBuf = [], wBuf = [];
+    var aSm1 = 0, aSm2 = 0;
+    var pendV = 0, pendP = 0, pendA = 0, zStd = Z_STD, zExit = Z_EXIT_DEV, aMaxUp = 0, pUp0 = 0;
+    // état de la détection
+    var phase = 'idle', idxLow = 0, idxCalm = 0, idxMin = 0, idxDown = 0, idxUp0 = 0, idxPV = 0;
+    var pMin = 0, vMaxUp = 0, eccDetected = false, bottomSince = 0;
+
+    function clampG(x) { return Math.min(gRest0 * 1.012, Math.max(gRest0 * 0.988, x)); }   // le 1 g de référence ne peut pas s'écarter de plus de 1,2 % de la calibration
+    function emit(name, a, b) {
+      if (!cb[name]) return;
+      try { cb[name](a, b); }
+      catch (e) { if (typeof window !== 'undefined' && window.__log) window.__log('Erreur ' + name + ' : ' + e.message); }
+    }
+    function validCount() {
+      var n = 0;
+      if (rec) for (var i = 0; i < rec.reps.length; i++) if (rec.reps[i].valid) n++;
+      return n;
+    }
+
+    function start(t, seconds) {
+      if (seconds === undefined) seconds = 5;
+      state = 'countdown';
+      calEnd = t + seconds * 1000;
+      calBuf = []; lastSecs = null; rec = null;
+    }
+
+    function finishCalibration(t) {
+      var win = [], i;
+      for (i = 0; i < calBuf.length; i++) if (calBuf[i].t >= calEnd - CAL_MS) win.push(calBuf[i]);
+      if (win.length < 3) {
+        state = 'idle';
+        emit('onError', 'Pas assez de données du capteur pendant la calibration');
+        return;
+      }
+      var sx = 0, sy = 0, sz = 0, gx = 0, gy = 0, gz = 0, norms = [], wnorm = [];
+      for (i = 0; i < win.length; i++) {
+        sx += win[i].ax; sy += win[i].ay; sz += win[i].az;
+        gx += win[i].gx; gy += win[i].gy; gz += win[i].gz;
+        norms.push(norm3(win[i].ax, win[i].ay, win[i].az));
+      }
+      var n = win.length;
+      gb = [gx / n, gy / n, gz / n];
+      for (i = 0; i < win.length; i++) wnorm.push(norm3(win[i].gx - gb[0], win[i].gy - gb[1], win[i].gz - gb[2]));
+      var m = [sx / n, sy / n, sz / n];
+      gRest = norm3(m[0], m[1], m[2]) || 1;
+      gRest0 = gRest;
+      up = unit(m);
+      zStd = Math.max(Z_STD, 2.5 * std(norms));
+      zExit = Math.max(Z_EXIT_DEV, 3.5 * std(norms));
+      var q = { gRest: gRest, accStd: std(norms), gyroStd: mean(wnorm), moved: std(norms) > 0.02 || mean(wnorm) > 3 };
+
+      state = 'running';
+      rec = {
+        load: cfg.load || null, ref: q,
+        T: [], AX: [], AY: [], AZ: [], GX: [], GY: [], GZ: [], AV: [], V: [], P: [],
+        reps: [], partial: 0, duration: 0
+      };
+      rec.t0 = t;
+      v = 0; p = 0; aPrev = 0; lastT = t; zupt = true; exitCount = 0; projBuf = []; wBuf = [];
+      pendV = 0; pendP = 0; pendA = 0;
+      phase = 'idle'; idxLow = 0; idxCalm = 0; eccDetected = false;
+      emit('onCalibrated', q);
+      emit('onGo');
+    }
+
+    function finishRep(idx, ts) {
+      var romConc = rec.P[idx] - rec.P[idxUp0];
+      var tUp0 = rec.T[idxUp0];
+      phase = 'idle';
+      if (romConc < MIN_ROM) return;        // décrochage, raccrochage, petit mouvement : ignoré
+
+      var tConc = ts - tUp0;
+      var romDesc = eccDetected ? -pMin : null;
+      var valid = !(romDesc !== null && romConc < 0.7 * romDesc);
+      var rep = {
+        n: rec.reps.length + 1, valid: valid,
+        mcv: romConc / tConc, pv: vMaxUp, tPV: rec.T[idxPV],
+        rom: romConc, romDesc: romDesc,
+        t0: eccDetected ? rec.T[idxDown] : tUp0, tBottom: rec.T[eccDetected ? idxMin : idxUp0], tUp0: tUp0, t1: ts,
+        descent: eccDetected ? rec.T[idxMin] - rec.T[idxDown] : null,
+        pause: eccDetected ? Math.max(0, tUp0 - rec.T[idxMin]) : null,
+        conc: tConc
+      };
+      rec.reps.push(rep);
+      if (!valid) rec.partial++;
+      else p = 0;                           // lockout = hauteur de référence
+      eccDetected = false;
+      emit('onRep', rep, validCount());
+    }
+
+    function feed(s, t) {
+      if (state === 'idle') return;
+
+      if (state === 'countdown') {
+        // L'échantillon qui déclenche la fin du compte à rebours n'entre pas dans la calibration :
+        // la barre peut déjà commencer à bouger au « GO ».
+        if (t >= calEnd) { finishCalibration(t); return; }
+        calBuf.push({ t: t, ax: s.ax, ay: s.ay, az: s.az, gx: s.gx, gy: s.gy, gz: s.gz });
+        var secs = Math.max(0, Math.ceil((calEnd - t) / 1000));
+        if (secs !== lastSecs) { lastSecs = secs; emit('onCountdown', secs); }
+        return;
+      }
+
+      // ---- enregistrement ----
+      var dt = (t - lastT) / 1000;
+      if (dt < 0.005) dt = 0.005;
+      if (dt > 0.2) dt = 0.2;                // trou de réception : on évite une intégration démesurée
+      lastT = t;
+      var ts = (t - rec.t0) / 1000;
+
+      var wx = s.gx - gb[0], wy = s.gy - gb[1], wz = s.gz - gb[2];
+      var wm = norm3(wx, wy, wz);
+
+      // 1) verticale suivie au gyroscope : d(up)/dt = -ω × up
+      var rx = wx * D2R, ry = wy * D2R, rz = wz * D2R;
+      up = unit([up[0] - (ry * up[2] - rz * up[1]) * dt,
+                 up[1] - (rz * up[0] - rx * up[2]) * dt,
+                 up[2] - (rx * up[1] - ry * up[0]) * dt]);
+      var nA = norm3(s.ax, s.ay, s.az);
+      if (nA > 0.1 && Math.abs(nA / gRest - 1) < 0.05) {
+        up = unit([up[0] + UP_K * (s.ax / nA - up[0]), up[1] + UP_K * (s.ay / nA - up[1]), up[2] + UP_K * (s.az / nA - up[2])]);
+      }
+      var proj = s.ax * up[0] + s.ay * up[1] + s.az * up[2];
+
+      // 2) barre immobile ? (recale la vitesse à zéro et le 1 g de référence)
+      projBuf.push(proj); if (projBuf.length > ZL) projBuf.shift();
+      wBuf.push(wm); if (wBuf.length > ZL) wBuf.shift();
+      if (!zupt) {
+        var recent = projBuf.slice(-ZN), wRecent = Math.max.apply(null, wBuf.slice(-ZN));
+        var enter = false;
+        if (projBuf.length >= ZN && std(recent) < zStd && wRecent < Z_W &&
+            Math.abs(mean(recent) / gRest - 1) < Z_DEV && Math.abs(v) < Z_V) enter = true;
+        else if (projBuf.length >= ZL && std(projBuf) < zStd && Math.max.apply(null, wBuf) < Z_W &&
+                 Math.abs(mean(projBuf) / gRest - 1) < Z_DEV_LONG && Math.abs(v) < Z_V_LONG) enter = true;
+        if (enter) { zupt = true; exitCount = 0; pendV = 0; pendP = 0; pendA = 0; gRest = clampG(mean(projBuf.slice(-ZN))); }
+      }
+
+      // 3) accélération verticale, vitesse, position
+      var aV = (proj / gRest - 1) * G;
+      if (zupt) {
+        if (Math.abs(proj / gRest - 1) > zExit || wm > Z_EXIT_W) {
+          // début de mouvement possible : on intègre « en attente » pour ne pas perdre ces échantillons
+          exitCount++;
+          var pv0 = pendV;
+          pendV += 0.5 * (pendA + aV) * dt;
+          pendP += 0.5 * (pv0 + pendV) * dt;
+          pendA = aV;
+        } else {
+          exitCount = 0; pendV = 0; pendP = 0; pendA = 0;
+          if (Math.abs(proj / gRest - 1) < 0.004) gRest = clampG(gRest + 0.003 * (proj - gRest));   // recalage très lent, uniquement au vrai repos
+        }
+        if (exitCount >= 2) {                 // sortie confirmée : on récupère ce qui a été intégré
+          zupt = false; v = pendV; p = p + pendP; aPrev = pendA;
+          exitCount = 0; pendV = 0; pendP = 0; pendA = 0;
+        } else { v = 0; aV = 0; aPrev = 0; }
+      } else {
+        var vNew = v + 0.5 * (aV + aPrev) * dt;
+        p = p + 0.5 * (v + vNew) * dt;
+        v = vNew; aPrev = aV;
+      }
+      if (zupt && phase === 'idle') p = 0;
+
+      aSm2 = aSm1; aSm1 = aV;
+      var idx = rec.T.length;
+      rec.T.push(ts); rec.AX.push(s.ax); rec.AY.push(s.ay); rec.AZ.push(s.az);
+      rec.GX.push(s.gx); rec.GY.push(s.gy); rec.GZ.push(s.gz);
+      rec.AV.push(aV); rec.V.push(v); rec.P.push(p);
+      rec.duration = ts;
+      if (v <= V_QUIET) idxLow = idx;
+      if (v >= -V_QUIET) idxCalm = idx;
+
+      // 4) détection des répétitions
+      if (phase === 'idle') {
+        if (v < -V_START) {
+          phase = 'down'; eccDetected = true; idxDown = idxCalm; pMin = p; idxMin = idx;
+        } else if (v > V_UP) {
+          phase = 'up'; eccDetected = false; idxUp0 = idxLow; vMaxUp = v; idxPV = idx; aMaxUp = aV;
+        }
+      } else if (phase === 'down') {
+        if (p < pMin) { pMin = p; idxMin = idx; }
+        if (v > -V_QUIET) { phase = 'bottom'; bottomSince = ts; }
+      } else if (phase === 'bottom') {
+        if (p < pMin) { pMin = p; idxMin = idx; }
+        if (v < -V_START) phase = 'down';
+        else if (v > V_UP) { phase = 'up'; idxUp0 = idxLow; vMaxUp = v; idxPV = idx; aMaxUp = aV; }
+        else if (ts - bottomSince > 10) { phase = 'idle'; eccDetected = false; }
+      } else { // up
+        if (v > vMaxUp) { vMaxUp = v; idxPV = idx; }
+        var aSm = (aV + aSm1 + aSm2) / 3;
+        if (aSm > aMaxUp) aMaxUp = aSm;
+        var tu = ts - rec.T[idxUp0];
+        if (tu >= MIN_UP_S && v < V_END) finishRep(idx, ts);
+        else if ((tu > 0.6 && aMaxUp < 0.3) ||                       // pas de vraie poussée : dérive, pas une répétition
+                 (tu > 1.5 && p - rec.P[idxUp0] < 0.06) || tu > 6) { // n'avance pas / trop long
+          phase = 'idle'; eccDetected = false; v = 0; p = 0;
+        }
+      }
+
+      emit('onSample', {
+        v: v, p: p, a: aV, phase: phase, t: ts, still: zupt, g: gRest,
+        valid: validCount(), partial: rec.partial,
+        last: rec.reps.length ? rec.reps[rec.reps.length - 1] : null
+      });
+    }
+
+    function stop() {
+      var r = null;
+      if (state === 'running' && rec) r = rec;
+      state = 'idle';
+      rec = null;
+      return r;
+    }
+
+    return {
+      start: start, feed: feed, stop: stop,
+      state: function () { return state; },
+      live: function () { return rec; }
+    };
+  }
+
+  // Statistiques d'une série (rec complet ou série relue depuis le stockage).
+  function summarize(rec) {
+    var valid = [], i;
+    for (i = 0; i < rec.reps.length; i++) if (rec.reps[i].valid) valid.push(rec.reps[i]);
+    function col(k) { var a = []; for (var j = 0; j < valid.length; j++) a.push(valid[j][k]); return a; }
+    var mcvs = col('mcv'), pvs = col('pv');
+    var best = mcvs.length ? Math.max.apply(null, mcvs) : null;
+    var out = {
+      valid: valid.length, partial: rec.partial, duration: rec.duration,
+      avgMcv: avgOf(mcvs), bestMcv: best, lastMcv: mcvs.length ? mcvs[mcvs.length - 1] : null,
+      maxPv: pvs.length ? Math.max.apply(null, pvs) : null,
+      avgRom: avgOf(col('rom')), avgConc: avgOf(col('conc')),
+      loss: null
+    };
+    if (valid.length >= 2 && best > 0) out.loss = (best - mcvs[mcvs.length - 1]) / best * 100;
+    return out;
+  }
+
+  return { create: create, summarize: summarize };
+})();
+
+</script>
+<script>
+// Mode ludique « tempo » (type EGYM Smart Strength) : le capteur est sur l'avant-bras, l'écran affiche une piste
+// (la position cible en fonction du temps) et une bille (ta position réelle). Il faut garder la bille sur la piste.
+//
+// Position réelle : l'avant-bras tourne, donc la direction de la gravité vue par le capteur tourne aussi.
+// La calibration enregistre deux directions (A = départ, B = fin du mouvement). La position vaut 0 en A et 1 en B,
+// mesurée comme un angle dans le plan défini par A et B (le reste du mouvement est ignoré).
+// Aucune dépendance au DOM. Syntaxe simple (var / function) pour les vieux WebKit.
+var GameEngine = (function () {
+  'use strict';
+
+  var LEAD = 2.0;        // s : attente en position de départ avant la 1re répétition
+  var CP_BEFORE = 0.35;  // s : fenêtre d'évaluation d'un point de contrôle (avant et après)
+  var CP_AFTER = 0.25;
+  var FILTER_TAU = 0.08; // s : lissage du vecteur gravité
+
+  function norm3(a, b, c) { return Math.sqrt(a * a + b * b + c * c); }
+  function unit(v) { var n = norm3(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+  // Moyenne de directions de gravité + dispersion (en degrés) pour juger si la position était tenue.
+  function avgUnit(buf) {
+    var i, s = [0, 0, 0], u, m, spread = 0, a;
+    if (!buf.length) return null;
+    for (i = 0; i < buf.length; i++) { u = unit([buf[i].ax, buf[i].ay, buf[i].az]); s[0] += u[0]; s[1] += u[1]; s[2] += u[2]; }
+    m = unit(s);
+    for (i = 0; i < buf.length; i++) {
+      u = unit([buf[i].ax, buf[i].ay, buf[i].az]);
+      a = Math.acos(Math.max(-1, Math.min(1, dot(u, m)))) * 180 / Math.PI;
+      if (a > spread) spread = a;
+    }
+    return { u: m, spread: spread, n: buf.length };
+  }
+
+  // Repère de la calibration : e1 = A, e2 = composante de B perpendiculaire à A, phiB = angle A→B.
+  function frame(A, B) {
+    var a = unit(A), b = unit(B), c = dot(b, a);
+    var w = [b[0] - c * a[0], b[1] - c * a[1], b[2] - c * a[2]];
+    var wn = norm3(w[0], w[1], w[2]);
+    if (wn < 0.08) return null;                       // moins de ~5° d'écart : calibration inutilisable
+    var e2 = [w[0] / wn, w[1] / wn, w[2] / wn];
+    return { e1: a, e2: e2, phiB: Math.atan2(dot(b, e2), dot(b, a)) };
+  }
+  function progress(fr, u) { return Math.atan2(dot(u, fr.e2), dot(u, fr.e1)) / fr.phiB; }
+  function rangeDeg(A, B) { var f = frame(A, B); return f ? Math.abs(f.phiB) * 180 / Math.PI : 0; }
+
+  function cycleLen(c) { return c.conc + c.topPause + c.ecc + c.botPause; }
+  function totalTime(c) { return LEAD + c.reps * cycleLen(c) + 0.5; }
+
+  // Position cible (0 = départ, 1 = fin du mouvement) à l'instant t depuis le « GO ».
+  function targetAt(c, t) {
+    if (t < LEAD) return 0;
+    var cyc = cycleLen(c), u = t - LEAD;
+    if (u >= c.reps * cyc) return 0;
+    u = u - Math.floor(u / cyc) * cyc;
+    if (u < c.conc) return (1 - Math.cos(Math.PI * u / c.conc)) / 2;
+    u -= c.conc;
+    if (u < c.topPause) return 1;
+    u -= c.topPause;
+    if (u < c.ecc) return (1 + Math.cos(Math.PI * u / c.ecc)) / 2;
+    return 0;
+  }
+
+  // Points de contrôle : un sommet et un creux par répétition.
+  function checkpoints(c) {
+    var out = [], cyc = cycleLen(c), i, t0;
+    for (i = 0; i < c.reps; i++) {
+      t0 = LEAD + i * cyc;
+      out.push({ t: t0 + c.conc + c.topPause / 2, kind: 'top', rep: i + 1, y: 1 });
+      out.push({ t: t0 + c.conc + c.topPause + c.ecc + c.botPause / 2, kind: 'bottom', rep: i + 1, y: 0 });
+    }
+    return out;
+  }
+
+  function create(cfg, cb) {
+    var state = 'idle';        // idle | countdown | running | done
+    var fr = null, u = null, lastT = 0, calEnd = 0, lastSecs = -1, pNow = 0;
+    var rec = null, cps = [], cpIdx = 0, startT = 0;
+
+    function emit(name, a, b) { if (cb && cb[name]) cb[name](a, b); }
+
+    function setupFrame() {
+      if (!cfg.calA || !cfg.calB) return 'Calibre d\'abord le mouvement avec le bouton Réglage.';
+      fr = frame(cfg.calA, cfg.calB);
+      if (!fr) return 'La calibration est trop faible (les deux positions sont presque identiques). Refais le réglage.';
+      return null;
+    }
+
+    function start(t, seconds) {
+      var err = setupFrame();
+      if (err) { emit('onError', err); return false; }
+      state = 'countdown'; calEnd = t + seconds * 1000; lastSecs = -1; startT = t;
+      rec = null; cpIdx = 0; cps = checkpoints(cfg);
+      return true;
+    }
+
+    function feed(s, t) {
+      var dt = (t - lastT) / 1000;
+      lastT = t;
+      if (dt <= 0 || dt > 0.5) dt = 0.04;
+      var m = unit([s.ax, s.ay, s.az]);
+      if (!u) u = m;
+      else {
+        var k = 1 - Math.exp(-dt / FILTER_TAU);
+        u = unit([u[0] + k * (m[0] - u[0]), u[1] + k * (m[1] - u[1]), u[2] + k * (m[2] - u[2])]);
+      }
+      if (!fr && cfg.calA && cfg.calB) fr = frame(cfg.calA, cfg.calB);
+      pNow = fr ? progress(fr, u) : 0;
+
+      if (state === 'idle' || state === 'done') { emit('onPreview', pNow); return; }
+
+      if (state === 'countdown') {
+        if (t >= calEnd) {
+          state = 'running'; startT = t;
+          rec = { cfg: { conc: cfg.conc, topPause: cfg.topPause, ecc: cfg.ecc, botPause: cfg.botPause, reps: cfg.reps, tol: cfg.tol },
+                  T: [], P: [], TG: [], cps: [], reps: [], duration: 0, load: cfg.load || null };
+          emit('onGo');
+        } else {
+          var secs = Math.max(0, Math.ceil((calEnd - t) / 1000));
+          if (secs !== lastSecs) { lastSecs = secs; emit('onCountdown', secs); }
+          emit('onSample', { phase: 'countdown', p: pNow, target: 0, t: -(calEnd - t) / 1000, rep: 0, inBand: true });
+          return;
+        }
+      }
+
+      // ---- en cours ----
+      var ts = (t - startT) / 1000;
+      var tg = targetAt(cfg, ts);
+      rec.T.push(ts); rec.P.push(pNow); rec.TG.push(tg);
+      rec.duration = ts;
+      var inBand = Math.abs(pNow - tg) <= cfg.tol;
+
+      while (cpIdx < cps.length && ts >= cps[cpIdx].t + CP_AFTER) {
+        var cp = cps[cpIdx++], best = cp.kind === 'top' ? -Infinity : Infinity, i;
+        for (i = rec.T.length - 1; i >= 0 && rec.T[i] >= cp.t - CP_BEFORE; i--) {
+          if (rec.T[i] > cp.t + CP_AFTER) continue;
+          if (cp.kind === 'top') { if (rec.P[i] > best) best = rec.P[i]; } else { if (rec.P[i] < best) best = rec.P[i]; }
+        }
+        var hit = cp.kind === 'top' ? best >= 1 - cfg.tol : best <= cfg.tol;
+        var done = { t: cp.t, kind: cp.kind, rep: cp.rep, hit: hit, reached: best };
+        rec.cps.push(done);
+        emit('onCheckpoint', done);
+      }
+
+      var cyc = cycleLen(cfg);
+      var rep = ts < LEAD ? 0 : Math.min(cfg.reps, Math.floor((ts - LEAD) / cyc) + 1);
+      emit('onSample', { phase: ts < LEAD ? 'lead' : 'run', p: pNow, target: tg, t: ts, rep: rep, inBand: inBand,
+                         remaining: Math.max(0, totalTime(cfg) - ts), total: totalTime(cfg) });
+
+      if (ts >= totalTime(cfg)) {
+        state = 'done';
+        finalize(rec);
+        emit('onEnd', rec);
+      }
+    }
+
+    function stop() {
+      var r = rec;
+      if (r && r.T.length) finalize(r);
+      state = 'idle'; rec = null;
+      return r;
+    }
+
+    return {
+      start: start, feed: feed, stop: stop,
+      state: function () { return state; },
+      live: function () { return rec; },
+      p: function () { return pNow; },
+      reset: function () { fr = null; },
+      checkpoints: function () { return cps; }
+    };
+  }
+
+  // Statistiques par répétition, calculées sur les échantillons enregistrés.
+  function finalize(rec) {
+    var c = rec.cfg, cyc = cycleLen(c), i, k, reps = [];
+    for (k = 0; k < c.reps; k++) {
+      var t0 = LEAD + k * cyc, t1 = t0 + cyc;
+      if (rec.duration < t0 + c.conc) break;           // série arrêtée avant ce sommet : pas comptée
+      var top = -Infinity, bot = Infinity, n = 0, ok = 0, last = Math.min(t1, rec.duration);
+      for (i = 0; i < rec.T.length; i++) {
+        if (rec.T[i] < t0 || rec.T[i] > last) continue;
+        n++;
+        if (Math.abs(rec.P[i] - rec.TG[i]) <= c.tol) ok++;
+        if (rec.T[i] >= t0 + c.conc / 2 && rec.T[i] <= t0 + c.conc + c.topPause + c.ecc / 2 && rec.P[i] > top) top = rec.P[i];
+        if (rec.T[i] >= t0 + c.conc + c.topPause + c.ecc / 2 && rec.P[i] < bot) bot = rec.P[i];
+      }
+      reps.push({ n: k + 1, top: isFinite(top) ? top : null, bottom: isFinite(bot) ? bot : null,
+                  inBand: n ? ok / n : 0, t0: t0, t1: t1 });
+    }
+    rec.reps = reps;
+  }
+
+  function summarize(rec) {
+    var n = 0, ok = 0, i, hits = 0, tops = [], bots = [], c = rec.cfg;
+    for (i = 0; i < rec.T.length; i++) {
+      if (rec.T[i] < LEAD) continue;
+      n++;
+      if (Math.abs(rec.P[i] - rec.TG[i]) <= c.tol) ok++;
+    }
+    for (i = 0; i < rec.cps.length; i++) if (rec.cps[i].hit) hits++;
+    for (i = 0; i < rec.reps.length; i++) {
+      if (rec.reps[i].top !== null) tops.push(rec.reps[i].top);
+      if (rec.reps[i].bottom !== null) bots.push(rec.reps[i].bottom);
+    }
+    function avg(a) { var s = 0, j; for (j = 0; j < a.length; j++) s += a[j]; return a.length ? s / a.length : null; }
+    return { score: n ? ok / n * 100 : 0, hits: hits, nCp: rec.cps.length, reps: rec.reps.length,
+             avgTop: avg(tops), avgBottom: avg(bots), duration: rec.duration };
+  }
+
+  return { create: create, summarize: summarize, targetAt: targetAt, checkpoints: checkpoints, totalTime: totalTime,
+           cycleLen: cycleLen, avgUnit: avgUnit, rangeDeg: rangeDeg, LEAD: LEAD };
+})();
+
+</script>
+<script>
 (function () { try {
 const UUID = {
   service: '7a1c0001-5b1e-4d7a-9a3c-0f1e2d3c4b5a',
@@ -511,6 +1168,8 @@ function handleSample(d) {
   $('batPct').textContent = d.vbat >= 2.5 ? `~${lipoPercent(d.vbat)} % estimé` : 'Batterie non détectée';
   if (currentView === 'dash') redraw();
   try { engine.feed(d, now); } catch (err) { log('Erreur squat : ' + err.message); }
+  try { bEngine.feed(d, now); } catch (err) { log('Erreur bench : ' + err.message); }
+  try { gmFeed(d, now); } catch (err) { log('Erreur tempo : ' + err.message); }
 }
 function parsePacket(dv) {
   return {
@@ -594,7 +1253,7 @@ async function sendCommand(letter) {
 }
 
 // ================= Démo (sans carte) =================
-let demoT = 0, demoSqT = 0, demoPrevDepth = 0;
+let demoT = 0, demoSqT = 0, demoPrevDepth = 0, demoBnT = 0, demoGmT = 0;
 const DEMO_DEPTHS = [102, 98, 72, 105, 95, 100];   // une rep incomplète (72°) pour voir la différence
 function demoDepth(t) {
   const k = Math.floor(t / 6), u = t - k * 6, m = DEMO_DEPTHS[k % DEMO_DEPTHS.length];
@@ -604,8 +1263,53 @@ function demoDepth(t) {
   if (u < 4.4) return m * (1 + Math.cos(Math.PI * (u - 3.1) / 1.3)) / 2;
   return 0;
 }
+// Bench simulé : descente 1,6 s, pause 0,6 s, montée de plus en plus lente (fatigue), repos en haut.
+const DEMO_UP = [0.85, 0.9, 1.0, 1.1, 1.25, 1.4];
+function demoBarAccel(t) {
+  let u = t - 0.8, k = 0;
+  if (u < 0) return 0;
+  for (;;) {
+    const tu = DEMO_UP[k % DEMO_UP.length], dur = 1.6 + 0.6 + tu + 0.6;
+    if (u < dur) {
+      const mj = (tau) => 60 * tau - 180 * tau * tau + 120 * tau * tau * tau;   // min-jerk : dérivée seconde
+      if (u < 1.6) return -(0.4 / (1.6 * 1.6)) * mj(u / 1.6);
+      if (u < 2.2) return 0;
+      if (u < 2.2 + tu) return (0.4 / (tu * tu)) * mj((u - 2.2) / tu);
+      return 0;
+    }
+    u -= dur; k++;
+  }
+}
+// Avant-bras simulé : la gravité tourne de 80° dans le plan x-z entre la position de départ (p = 0) et la fin (p = 1).
+function demoGamePos() {
+  const st = gEngine.state();
+  if (gmCal && gmCal.step === 1) return 1;
+  if (st === 'running') {
+    demoGmT += 0.04;
+    let p = GameEngine.targetAt(gmCfg, demoGmT - 0.12);
+    const k = Math.floor((demoGmT - GameEngine.LEAD) / GameEngine.cycleLen(gmCfg));
+    if (k === 2) p *= 0.62;                     // une répétition incomplète pour voir un point raté
+    return p + 0.012 * Math.sin(demoGmT * 5.3);
+  }
+  demoGmT = 0;
+  return 0;
+}
 function demoSample(dt) {
   demoT += dt;
+  if (currentView === 'game') {
+    const a = (-10 + 80 * demoGamePos()) * Math.PI / 180, nz = () => (Math.random() - 0.5) * 0.008;
+    return { ax: Math.sin(a) + nz(), ay: 0.05 + nz(), az: Math.cos(a) + nz(),
+             gx: 0, gy: 0, gz: 0, roll: 0, pitch: 0, vbat: 3.95 };
+  }
+  if (currentView === 'bench') {
+    // Capteur incliné de 25° sur la barre, bruit réaliste
+    demoBnT = bEngine.state() === 'running' ? demoBnT + dt : 0;
+    const f = 1 + demoBarAccel(demoBnT) / 9.80665, tilt = 25 * Math.PI / 180;
+    const nz = () => (Math.random() - 0.5) * 0.006;
+    return { ax: Math.sin(tilt) * f + nz(), ay: nz(), az: Math.cos(tilt) * f + nz(),
+             gx: (Math.random() - 0.5) * 0.6, gy: (Math.random() - 0.5) * 0.6, gz: (Math.random() - 0.5) * 0.6,
+             roll: 0, pitch: -25, vbat: 3.95 };
+  }
   if (currentView !== 'squat') {
     const t = demoT * 2.5;
     return {
@@ -882,6 +1586,8 @@ function sqReadSettings() {
 
 function sqToggleRecord() {
   if (engine.state() === 'idle') {
+    if (gEngine.state() === 'countdown' || gEngine.state() === 'running') { sqHint('Une série tempo est en cours : arrête-la d\'abord.', true); return; }
+    if (bEngine.state() !== 'idle') { sqHint('Une série bench est en cours : arrête-la d\'abord.', true); return; }
     if (performance.now() - lastSampleAt > 2000) {
       sqHint('Aucune donnée du capteur : connecte la carte (ou lance la démo) avant de démarrer.', true);
       return;
@@ -925,21 +1631,23 @@ function sqStop(reason) {
 // Surveillance : si le capteur n'envoie plus rien pendant une série, on l'arrête en gardant les données.
 setInterval(() => {
   if (engine.state() !== 'idle' && performance.now() - lastSampleAt > 2500) sqStop('Signal du capteur perdu : la série a été arrêtée.');
+  if (bEngine.state() !== 'idle' && performance.now() - lastSampleAt > 2500) bnStop('Signal du capteur perdu : la série a été arrêtée.');
+  if (gEngine.state() !== 'idle' && gEngine.state() !== 'done' && performance.now() - lastSampleAt > 2500) gmStop('Signal du capteur perdu : la série a été arrêtée.');
 }, 500);
 
 // ---- Stockage des séries ----
-function loadSets() {
-  try { const a = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); return Array.isArray(a) ? a : []; }
+function loadSets(key) {
+  try { const a = JSON.parse(localStorage.getItem(key || STORE_KEY) || '[]'); return Array.isArray(a) ? a : []; }
   catch (_) { return []; }
 }
-function storeSets(sets) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(sets)); return true; } catch (_) { return false; }
+function storeSets(sets, key) {
+  try { localStorage.setItem(key || STORE_KEY, JSON.stringify(sets)); return true; } catch (_) { return false; }
 }
-function saveSet(set) {
-  let sets = loadSets();
+function saveSet(set, key) {
+  let sets = loadSets(key);
   sets.unshift(set);
   sets = sets.slice(0, MAX_SETS);
-  while (!storeSets(sets) && sets.length > 1) sets.pop();   // stockage plein : on retire les plus anciennes
+  while (!storeSets(sets, key) && sets.length > 1) sets.pop();   // stockage plein : on retire les plus anciennes
 }
 function packSet(rec) {
   const rd = (a, k) => a.map((v) => Math.round(v * k) / k);
@@ -1038,9 +1746,13 @@ function exportCsv(set) {
     lines.push([tel.T[i], tel.AX[i], tel.AY[i], tel.AZ[i], tel.GX[i], tel.GY[i], tel.GZ[i],
                 tel.ROLL[i], tel.PITCH[i], tel.DEPTH[i], rep].join(','));
   }
-  const csv = lines.join('\n');
-  const d = new Date(set.date), p2 = (n) => String(n).padStart(2, '0');
-  const name = 'squat_' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '_' + p2(d.getHours()) + p2(d.getMinutes()) + '.csv';
+  shareCsv(lines.join('\n'), csvName('squat', set.date));
+}
+function csvName(prefix, iso) {
+  const d = new Date(iso), p2 = (n) => String(n).padStart(2, '0');
+  return prefix + '_' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '_' + p2(d.getHours()) + p2(d.getMinutes()) + '.csv';
+}
+function shareCsv(csv, name) {
   try {
     if (typeof File === 'function' && navigator.canShare) {
       const file = new File([csv], name, { type: 'text/csv' });
@@ -1056,12 +1768,561 @@ function exportCsv(set) {
   } catch (err) { log('Export impossible : ' + err.message); }
 }
 
+
+// ================= Bench monitor =================
+const BN_KEY = 'benchSets.v1', BN_CFG = 'benchCfg.v1';
+const bnCfg = { load: null, beep: true };
+const BN_PHASE = { idle: 'Barre au repos', down: 'Descente ↓', bottom: 'Pause poitrine', up: 'Montée ↑' };
+let currentBench = null;
+
+const bn = {
+  record: $('bnRecord'), test: $('bnTest'), hint: $('bnHint'), load: $('bnLoad'), beep: $('bnBeep'), volume: $('bnVolume'),
+  history: $('bnHistory'), historyWrap: $('bnHistoryWrap'),
+  live: $('bnLive'), count: $('bnCount'), liveBody: $('bnLiveBody'),
+  reps: $('bnReps'), partial: $('bnPartial'), vel: $('bnVel'), lastMcv: $('bnLastMcv'), lastPv: $('bnLastPv'), loss: $('bnLoss'),
+  phase: $('bnPhase'), liveChart: $('bnLiveChart'),
+  summary: $('bnSummary'), sumDate: $('bnSumDate'), stats: $('bnStats'), rows: $('bnRows'),
+  velChart: $('bnVelChart'), posChart: $('bnPosChart'), accChart: $('bnAccChart'),
+};
+function bnHint(text, warn) { bn.hint.textContent = text; bn.hint.className = 'hint' + (warn ? ' warn' : ''); }
+
+const bEngine = BenchEngine.create(bnCfg, {
+  onCountdown: (s) => {
+    bn.count.textContent = String(s);
+    if (s <= 3) beep(660, 0.09, 0.5, 'sine');
+  },
+  onCalibrated: (q) => {
+    if (q.moved) bnHint('La barre a bougé pendant la calibration : les vitesses risquent d\'être faussées. Si les résultats semblent faux, refais une série en laissant la barre bien immobile sur les supports.', true);
+    else bnHint('Calibration réussie. C\'est parti !');
+  },
+  onGo: () => {
+    beep(1000, 0.3, 0.7, 'sine');
+    bn.count.hidden = true;
+    bn.liveBody.hidden = false;
+    bn.liveChart.hidden = false;
+    bn.reps.textContent = '0'; bn.partial.textContent = '0';
+    bn.lastMcv.textContent = '—'; bn.lastPv.textContent = '—'; bn.loss.textContent = '—';
+  },
+  onRep: (rep) => {
+    if (bnCfg.beep) { if (rep.valid) beep(880, 0.12, 0.5, 'sine'); else beep(300, 0.25, 0.6, 'triangle'); }
+    bn.live.classList.add('flash');
+    setTimeout(() => bn.live.classList.remove('flash'), 350);
+    const sum = BenchEngine.summarize(bEngine.live());
+    if (rep.valid) {
+      bn.lastMcv.textContent = rep.mcv.toFixed(2);
+      bn.lastPv.textContent = rep.pv.toFixed(2);
+    }
+    bn.loss.textContent = sum.loss === null ? '—' : sum.loss.toFixed(0) + ' %';
+  },
+  onSample: (p) => {
+    bn.reps.textContent = p.valid;
+    bn.partial.textContent = p.partial;
+    bn.vel.textContent = (Math.abs(p.v) < 0.02 ? 0 : p.v).toFixed(2);
+    bn.phase.textContent = BN_PHASE[p.phase] || '';
+    bnDrawLive();
+  },
+  onError: (msg) => { bnUi(false); bnHint(msg, true); bn.live.hidden = true; },
+});
+
+function bnDrawLive() {
+  const rec = bEngine.live();
+  if (!rec || !rec.T.length || currentView !== 'bench') return;
+  const tNow = rec.T[rec.T.length - 1];
+  plot(bn.liveChart, {
+    t: rec.T, xmin: Math.max(0, tNow - 10), xmax: Math.max(10, tNow),
+    ymin: -1, ymax: 1.5,
+    hlines: [{ y: 0, color: '#93a2b8', dash: true }],
+    lines: [{ y: rec.V, color: '#66d9c2' }],
+  });
+}
+
+function bnUi(active) {
+  bn.record.textContent = active ? '■ Stop' : '● Record';
+  bn.record.classList.toggle('active', active);
+  bn.load.disabled = active; bn.beep.disabled = active;
+  $('bnLoadWrap').hidden = active; $('bnBeepWrap').hidden = active;
+  bn.historyWrap.hidden = active || loadSets(BN_KEY).length === 0;
+}
+
+function bnReadSettings() {
+  const kg = parseFloat(bn.load.value);
+  bnCfg.load = isFinite(kg) && kg > 0 ? kg : null;
+  bnCfg.beep = bn.beep.value !== '0';
+  try { localStorage.setItem(BN_CFG, JSON.stringify({ load: bnCfg.load, beep: bnCfg.beep })); } catch (_) {}
+}
+function bnInitSettings() {
+  try {
+    const c = JSON.parse(localStorage.getItem(BN_CFG) || '{}');
+    if (c.load) bn.load.value = c.load;
+    if (c.beep === false) bn.beep.value = '0';
+  } catch (_) {}
+  bnReadSettings();
+}
+
+function bnToggleRecord() {
+  if (bEngine.state() === 'idle') {
+    if (gEngine.state() === 'countdown' || gEngine.state() === 'running') { bnHint('Une série tempo est en cours : arrête-la d\'abord.', true); return; }
+    if (engine.state() !== 'idle') { bnHint('Une série squat est en cours : arrête-la d\'abord.', true); return; }
+    if (performance.now() - lastSampleAt > 2000) {
+      bnHint('Aucune donnée du capteur : connecte la carte (ou lance la démo) avant de démarrer.', true);
+      return;
+    }
+    audioInit();
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { wakeLock = w; }).catch(() => {}); } catch (_) {}
+    bnReadSettings();
+    bnUi(true);
+    bn.summary.hidden = true;
+    bn.live.hidden = false;
+    bn.liveBody.hidden = true;
+    bn.liveChart.hidden = true;
+    bn.count.hidden = false;
+    bn.count.textContent = '5';
+    bn.phase.textContent = 'Barre immobile sur les supports : calibration en cours…';
+    bnHint('Ne touche pas la barre pendant le compte à rebours.');
+    bEngine.start(performance.now(), 5);
+  } else {
+    bnStop();
+  }
+}
+
+function bnStop(reason) {
+  const wasState = bEngine.state();
+  const rec = bEngine.stop();
+  bnUi(false);
+  bn.live.hidden = true;
+  if (rec && rec.T.length >= 10) {
+    const set = bnPackSet(rec);
+    saveSet(set, BN_KEY);
+    bnRefreshHistory(String(set.id));
+    bnShowSummary(set);
+    bnHint(reason || 'Série enregistrée.', !!reason);
+  } else {
+    bnHint(reason || (wasState === 'countdown' ? 'Calibration annulée.' : 'Série trop courte : rien enregistré.'), !!reason);
+  }
+}
+
+function bnPackSet(rec) {
+  const rd = (a, k) => a.map((v) => Math.round(v * k) / k);
+  const rn = (v, k) => (v === null || v === undefined ? null : Math.round(v * k) / k);
+  const sum = BenchEngine.summarize(rec);
+  return {
+    id: Date.now(), date: new Date().toISOString(), load: rec.load,
+    ref: rec.ref ? { gRest: rn(rec.ref.gRest, 10000), moved: rec.ref.moved } : null,
+    duration: rec.duration, partial: rec.partial, nValid: sum.valid,
+    reps: rec.reps.map((r) => ({
+      n: r.n, valid: r.valid, mcv: rn(r.mcv, 1000), pv: rn(r.pv, 1000), tPV: rn(r.tPV, 100),
+      rom: rn(r.rom, 1000), romDesc: rn(r.romDesc, 1000),
+      t0: rn(r.t0, 100), tBottom: rn(r.tBottom, 100), tUp0: rn(r.tUp0, 100), t1: rn(r.t1, 100),
+      descent: rn(r.descent, 100), pause: rn(r.pause, 100), conc: rn(r.conc, 100),
+    })),
+    tel: { T: rd(rec.T, 1000), AX: rd(rec.AX, 1000), AY: rd(rec.AY, 1000), AZ: rd(rec.AZ, 1000),
+           GX: rd(rec.GX, 10), GY: rd(rec.GY, 10), GZ: rd(rec.GZ, 10),
+           AV: rd(rec.AV, 100), V: rd(rec.V, 1000), P: rd(rec.P, 1000) },
+  };
+}
+
+function bnRefreshHistory(selectedId) {
+  const sets = loadSets(BN_KEY);
+  bn.historyWrap.hidden = sets.length === 0;
+  bn.history.innerHTML = '';
+  const ph = document.createElement('option');
+  ph.value = ''; ph.textContent = 'Choisir une série…';
+  bn.history.appendChild(ph);
+  sets.forEach((s) => {
+    const o = document.createElement('option');
+    o.value = String(s.id);
+    o.textContent = fmtDate(s.date) + (s.load ? ' · ' + s.load + ' kg' : '') + ' · ' + s.nValid + ' rep' + (s.nValid > 1 ? 's' : '');
+    bn.history.appendChild(o);
+  });
+  bn.history.value = selectedId || '';
+}
+
+function bnShowSummary(set) {
+  currentBench = set;
+  bn.summary.hidden = false;
+  const sum = BenchEngine.summarize(set);
+  const f = (v, d) => (v === null || v === undefined ? '—' : v.toFixed(d));
+  bn.sumDate.textContent = fmtDate(set.date) + (set.load ? ' · ' + set.load + ' kg' : '');
+  bn.stats.innerHTML =
+    statCard('REPS VALIDES', sum.valid, sum.partial + ' incomplète' + (sum.partial > 1 ? 's' : '')) +
+    statCard('VITESSE MOY.', f(sum.avgMcv, 2), 'm/s (phase montante)') +
+    statCard('MEILLEURE REP', f(sum.bestMcv, 2), 'm/s en moyenne') +
+    statCard('PIC', f(sum.maxPv, 2), 'm/s maximum') +
+    statCard('PERTE DE VITESSE', sum.loss === null ? '—' : sum.loss.toFixed(0) + ' %',
+             sum.loss === null ? '2 reps valides min.' : 'dernière vs meilleure') +
+    statCard('AMPLITUDE', sum.avgRom === null ? '—' : (sum.avgRom * 100).toFixed(0), 'cm en moyenne');
+  bn.rows.innerHTML = set.reps.length ? set.reps.map((r) =>
+    '<tr><td class="' + (r.valid ? 'ok' : 'ko') + '">' + r.n + (r.valid ? ' ✓' : ' ✗') + '</td><td>' + r.mcv.toFixed(2) + '</td><td>' +
+    r.pv.toFixed(2) + '</td><td>' + (r.descent === null ? '—' : r.descent.toFixed(1) + ' s') + '</td><td>' +
+    r.conc.toFixed(2) + ' s</td><td>' + (r.rom * 100).toFixed(0) + ' cm</td></tr>'
+  ).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Aucune répétition détectée</td></tr>';
+  bnRedrawSummary();
+  try { bn.summary.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
+}
+function bnRedrawSummary() {
+  const set = currentBench;
+  if (!set || bn.summary.hidden || currentView !== 'bench') return;
+  const T = set.tel.T, xmax = Math.max(set.duration, 1);
+  const bands = set.reps.map((r) => ({ x0: r.tUp0, x1: r.t1, color: r.valid ? 'rgba(102,217,194,0.10)' : 'rgba(255,127,159,0.13)' }));
+  const dots = set.reps.map((r) => ({ x: r.tPV, y: r.pv, label: String(r.n), color: r.valid ? '#66d9c2' : '#ff7f9f' }));
+  const rv = autoRange([set.tel.V], 1.0);
+  const maxPv = set.reps.reduce((m, r) => Math.max(m, r.pv), 0);
+  plot(bn.velChart, {
+    t: T, xmin: 0, xmax: xmax, ymin: Math.min(rv[0], -0.2), ymax: Math.max(rv[1], maxPv + 0.2),
+    bands: bands, dots: dots,
+    hlines: [{ y: 0, color: '#93a2b8', dash: true }],
+    lines: [{ y: set.tel.V, color: '#66d9c2' }],
+  });
+  const pcm = set.tel.P.map((v) => v * 100);
+  const rp = autoRange([pcm], 30);
+  plot(bn.posChart, { t: T, xmin: 0, xmax: xmax, ymin: rp[0], ymax: rp[1], bands: bands,
+    hlines: [{ y: 0, color: '#93a2b8', dash: true }], lines: [{ y: pcm, color: '#79a8ff' }] });
+  const ra = autoRange([set.tel.AV], 4);
+  plot(bn.accChart, { t: T, xmin: 0, xmax: xmax, ymin: ra[0], ymax: ra[1], bands: bands,
+    hlines: [{ y: 0, color: '#93a2b8', dash: true }], lines: [{ y: set.tel.AV, color: '#ffbd69' }] });
+}
+
+function bnExportCsv(set) {
+  const tel = set.tel, lines = ['t_s,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,acc_vert_ms2,vitesse_ms,position_m,rep'];
+  for (let i = 0; i < tel.T.length; i++) {
+    let rep = '';
+    for (let k = 0; k < set.reps.length; k++) {
+      if (tel.T[i] >= set.reps[k].tUp0 && tel.T[i] <= set.reps[k].t1) { rep = set.reps[k].n; break; }
+    }
+    lines.push([tel.T[i], tel.AX[i], tel.AY[i], tel.AZ[i], tel.GX[i], tel.GY[i], tel.GZ[i], tel.AV[i], tel.V[i], tel.P[i], rep].join(','));
+  }
+  shareCsv(lines.join('\n'), csvName('bench', set.date));
+}
+
+function bnTestSound() {
+  if (!audioInit()) return;
+  beep(660, 0.09, 0.5, 'sine');
+  setTimeout(() => beep(1000, 0.3, 0.7, 'sine'), 500);
+  setTimeout(() => beep(880, 0.12, 0.5, 'sine'), 1100);
+}
+
+
+// ================= Mode tempo (ludique) =================
+const GM_KEY = 'gameSets.v1', GM_CFG = 'gameCfg.v1';
+const gmCfg = { conc: 2, topPause: 1, ecc: 3, botPause: 0.5, reps: 10, tol: 0.12, load: null, calA: null, calB: null, sound: true };
+let gmCal = null, currentGame = null, gmLast = null, gmCalTimer = null;
+const gm = {
+  start: $('gmStart'), cal: $('gmCal'), hint: $('gmHint'), posWrap: $('gmPosWrap'), posDot: $('gmPosDot'),
+  conc: $('gmConc'), top: $('gmTop'), ecc: $('gmEcc'), bot: $('gmBot'), reps: $('gmReps'), tol: $('gmTol'),
+  load: $('gmLoad'), sound: $('gmSound'), volume: $('gmVolume'), history: $('gmHistory'), historyWrap: $('gmHistoryWrap'),
+  setup: $('gmSetup'), settings: $('gmSettings'),
+  calPanel: $('gmCalPanel'), calStep: $('gmCalStep'), calText: $('gmCalText'), calCount: $('gmCalCount'), calGo: $('gmCalGo'), calCancel: $('gmCalCancel'),
+  live: $('gmLive'), canvas: $('gmCanvas'), ring: $('gmRing'), ringNum: $('gmRingNum'), repLbl: $('gmRepLbl'), tempoLbl: $('gmTempoLbl'), loadLbl: $('gmLoadLbl'),
+  summary: $('gmSummary'), sumDate: $('gmSumDate'), stats: $('gmStats'), rows: $('gmRows'), chart: $('gmChart'),
+};
+function gmHint(text, warn) { gm.hint.textContent = text; gm.hint.className = 'hint' + (warn ? ' warn' : ''); }
+
+const gEngine = GameEngine.create(gmCfg, {
+  onCountdown: (n) => { gm.ringNum.textContent = String(n); if (n <= 3 && gmCfg.sound) beep(660, 0.09, 0.5, 'sine'); },
+  onGo: () => { if (gmCfg.sound) beep(1000, 0.3, 0.7, 'sine'); },
+  onCheckpoint: (c) => { if (gmCfg.sound) { if (c.hit) beep(880, 0.1, 0.5, 'sine'); else beep(220, 0.22, 0.5, 'triangle'); } },
+  onPreview: (p) => { gm.posDot.style.left = Math.max(0, Math.min(100, p * 100)) + '%'; },
+  onSample: (p) => {
+    gmLast = p;
+    if (p.phase === 'countdown') { gm.repLbl.textContent = '0/' + gmCfg.reps; }
+    else {
+      gm.ringNum.textContent = String(Math.ceil(p.remaining));
+      gm.ring.setAttribute('stroke-dashoffset', String(157.08 * (1 - p.remaining / p.total)));
+      gm.repLbl.textContent = p.rep + '/' + gmCfg.reps;
+    }
+    gmDraw();
+  },
+  onEnd: () => { gmStop(); if (gmCfg.sound) { beep(880, 0.12, 0.5); setTimeout(() => beep(1175, 0.25, 0.6), 160); } },
+  onError: (msg) => { gmUi(false); gmHint(msg, true); gm.live.hidden = true; },
+});
+
+function gmFeed(d, now) {
+  if (gmCal && gmCal.collecting) gmCal.buf.push({ t: now, ax: d.ax, ay: d.ay, az: d.az });
+  gEngine.feed(d, now);
+}
+
+// ---- Réglage (calibration du mouvement) ----
+const GM_CAL_TEXT = [
+  'Position de DÉPART : place l\'avant-bras comme au tout début d\'une répétition (bras fléchi). Reste immobile quand le décompte démarre.',
+  'Position de FIN : étends le bras à fond, comme en haut d\'une répétition (bras tendu). Reste immobile quand le décompte démarre.',
+];
+function gmCalOpen() {
+  if (gEngine.state() === 'countdown' || gEngine.state() === 'running') return;
+  if (performance.now() - lastSampleAt > 2000) { gmHint('Aucune donnée du capteur : connecte la carte (ou lance la démo) avant le réglage.', true); return; }
+  audioInit();
+  gmCal = { step: 0, buf: [], collecting: false, A: null };
+  gm.setup.hidden = true; gm.summary.hidden = true; gm.live.hidden = true; gm.calPanel.hidden = false;
+  gmCalShow();
+}
+function gmCalShow() {
+  gm.calStep.textContent = 'RÉGLAGE · ÉTAPE ' + (gmCal.step + 1) + ' / 2';
+  gm.calText.textContent = GM_CAL_TEXT[gmCal.step];
+  gm.calCount.hidden = true; gm.calGo.disabled = false;
+}
+function gmCalClose() {
+  if (gmCalTimer) { clearTimeout(gmCalTimer); gmCalTimer = null; }
+  gmCal = null;
+  gm.calPanel.hidden = true; gm.setup.hidden = false;
+}
+function gmCalRun() {
+  if (!gmCal || gmCal.collecting) return;
+  gm.calGo.disabled = true;
+  gm.calCount.hidden = false;
+  let n = 3;
+  gm.calCount.textContent = String(n);
+  gmCal.buf = []; gmCal.collecting = true;
+  const tick = () => {
+    n--;
+    if (n > 0) { gm.calCount.textContent = String(n); beep(660, 0.09, 0.5, 'sine'); gmCalTimer = setTimeout(tick, 1000); return; }
+    beep(1000, 0.2, 0.6, 'sine');
+    gmCalDone();
+  };
+  beep(660, 0.09, 0.5, 'sine');
+  gmCalTimer = setTimeout(tick, 1000);
+}
+function gmCalDone() {
+  gmCalTimer = null;
+  const now = performance.now();
+  const win = gmCal.buf.filter((x) => now - x.t < 1000);
+  gmCal.collecting = false;
+  const r = GameEngine.avgUnit(win);
+  if (!r || win.length < 5) { gmCalRetry('Pas assez de données du capteur. Réessaie.'); return; }
+  if (r.spread > 8) { gmCalRetry('Tu as bougé pendant la mesure (±' + r.spread.toFixed(0) + '°). Reste immobile et réessaie.'); return; }
+  if (gmCal.step === 0) { gmCal.A = r.u; gmCal.step = 1; gmCalShow(); return; }
+  const deg = GameEngine.rangeDeg(gmCal.A, r.u);
+  if (deg < 25) { gmCal.step = 0; gmCalRetry('Amplitude trop faible (' + deg.toFixed(0) + '°). Les deux positions doivent être bien différentes : on recommence.'); gmCal.step = 0; return; }
+  gmCfg.calA = gmCal.A; gmCfg.calB = r.u;
+  gEngine.reset();
+  gmSaveCfg();
+  gmCalClose();
+  gmHint('Réglage enregistré : amplitude mesurée ' + deg.toFixed(0) + '°. Tu peux démarrer.');
+  gmUpdateCalUi();
+}
+function gmCalRetry(msg) {
+  gm.calCount.hidden = true; gm.calGo.disabled = false;
+  gm.calText.textContent = msg + ' ' + GM_CAL_TEXT[gmCal.step];
+}
+function gmUpdateCalUi() { gm.posWrap.hidden = !(gmCfg.calA && gmCfg.calB); }
+
+// ---- Réglages ----
+function gmReadSettings() {
+  const num = (el, lo, hi, def) => { const v = parseFloat(el.value); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
+  gmCfg.conc = num(gm.conc, 0.5, 10, 2);
+  gmCfg.topPause = num(gm.top, 0, 10, 1);
+  gmCfg.ecc = num(gm.ecc, 0.5, 10, 3);
+  gmCfg.botPause = num(gm.bot, 0, 10, 0.5);
+  gmCfg.reps = Math.round(num(gm.reps, 1, 50, 10));
+  gmCfg.tol = parseFloat(gm.tol.value) || 0.12;
+  const kg = parseFloat(gm.load.value);
+  gmCfg.load = isFinite(kg) && kg > 0 ? kg : null;
+  gmCfg.sound = gm.sound.value !== '0';
+  gm.tempoLbl.textContent = 'Tempo ' + gmCfg.conc + '-' + gmCfg.topPause + '-' + gmCfg.ecc + '-' + gmCfg.botPause + ' s';
+  gm.loadLbl.textContent = gmCfg.load ? gmCfg.load + ' kg' : '— kg';
+  gmSaveCfg();
+}
+function gmSaveCfg() {
+  try {
+    localStorage.setItem(GM_CFG, JSON.stringify({ conc: gmCfg.conc, top: gmCfg.topPause, ecc: gmCfg.ecc, bot: gmCfg.botPause, reps: gmCfg.reps,
+      tol: gmCfg.tol, load: gmCfg.load, sound: gmCfg.sound, calA: gmCfg.calA, calB: gmCfg.calB }));
+  } catch (_) {}
+}
+function gmInitSettings() {
+  try {
+    const c = JSON.parse(localStorage.getItem(GM_CFG) || '{}');
+    if (c.conc) gm.conc.value = c.conc;
+    if (typeof c.top === 'number') gm.top.value = c.top;
+    if (c.ecc) gm.ecc.value = c.ecc;
+    if (typeof c.bot === 'number') gm.bot.value = c.bot;
+    if (c.reps) gm.reps.value = c.reps;
+    if (c.tol) gm.tol.value = String(c.tol);
+    if (c.load) gm.load.value = c.load;
+    if (c.sound === false) gm.sound.value = '0';
+    if (Array.isArray(c.calA) && Array.isArray(c.calB)) { gmCfg.calA = c.calA; gmCfg.calB = c.calB; }
+  } catch (_) {}
+  gmReadSettings();
+  gmUpdateCalUi();
+}
+function gmUi(active) {
+  gm.start.textContent = active ? '■ Stop' : '▶ Démarrer';
+  gm.start.classList.toggle('active', active);
+  gm.cal.disabled = active;
+  gm.settings.hidden = active;
+  gm.historyWrap.hidden = active || loadSets(GM_KEY).length === 0;
+}
+
+// ---- Déroulement ----
+function gmToggleStart() {
+  const st = gEngine.state();
+  if (st === 'countdown' || st === 'running') { gmStop(); return; }
+  if (bEngine.state() !== 'idle') { gmHint('Une série bench est en cours : arrête-la d\'abord.', true); return; }
+  if (engine.state() !== 'idle') { gmHint('Une série squat est en cours : arrête-la d\'abord.', true); return; }
+  if (!gmCfg.calA || !gmCfg.calB) { gmHint('Calibre d\'abord le mouvement avec le bouton Réglage.', true); return; }
+  if (performance.now() - lastSampleAt > 2000) { gmHint('Aucune donnée du capteur : connecte la carte (ou lance la démo) avant de démarrer.', true); return; }
+  audioInit();
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { wakeLock = w; }).catch(() => {}); } catch (_) {}
+  gmReadSettings();
+  gmLast = null;
+  gm.summary.hidden = true;
+  gm.live.hidden = false;
+  gm.ring.setAttribute('stroke-dashoffset', '0');
+  gm.ringNum.textContent = '5';
+  gm.repLbl.textContent = '0/' + gmCfg.reps;
+  gmUi(true);
+  gmHint('Mets-toi en position de départ : la piste démarre dans 5 s.');
+  if (!gEngine.start(performance.now(), 5)) gmUi(false);
+}
+function gmStop(reason) {
+  const rec = gEngine.stop();
+  gmUi(false);
+  gm.live.hidden = true;
+  if (rec && rec.reps.length >= 1) {
+    const set = gmPackSet(rec);
+    saveSet(set, GM_KEY);
+    gmRefreshHistory(String(set.id));
+    gmShowSummary(set);
+    gmHint(reason || 'Série terminée.', !!reason);
+  } else {
+    gmHint(reason || 'Série arrêtée avant la 1re répétition : rien enregistré.', !!reason);
+  }
+}
+
+// ---- Dessin de la piste ----
+function gmDraw() {
+  if (currentView !== 'game' || gm.live.hidden) return;
+  const c = gm.canvas, dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#3a4256'); g.addColorStop(1, '#222a3a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+  const p = gmLast || { p: 0, t: -5, target: 0, inBand: true };
+  const yTop = 42, yBot = h - 42, xNow = w * 0.2, pps = w / 6.5;
+  const Y = (v) => yBot - v * (yBot - yTop);
+  const tAt = (x) => p.t + (x - xNow) / pps;
+
+  // piste (le passé est plus sombre)
+  const path = () => { ctx.beginPath(); for (let x = -10; x <= w + 10; x += 3) { const y = Y(GameEngine.targetAt(gmCfg, tAt(x))); if (x === -10) ctx.moveTo(x, y); else ctx.lineTo(x, y); } };
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 2 * gmCfg.tol * (yBot - yTop);
+  ctx.strokeStyle = '#2b3347'; path(); ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.rect(xNow, 0, w, h); ctx.clip();
+  ctx.strokeStyle = '#434d66'; path(); ctx.stroke(); ctx.restore();
+
+  // points de contrôle
+  const cps = GameEngine.checkpoints(gmCfg), rec = gEngine.live();
+  cps.forEach((cp, i) => {
+    const x = xNow + (cp.t - p.t) * pps;
+    if (x < -10 || x > w + 10) return;
+    const res = rec && rec.cps[i];
+    ctx.fillStyle = res ? (res.hit ? '#66d9c2' : '#ff7f9f') : '#f5c542';
+    ctx.beginPath(); ctx.arc(x, Y(cp.y), 6.5, 0, Math.PI * 2); ctx.fill();
+  });
+
+  // sillage de la bille
+  if (rec && rec.T.length > 2) {
+    const n = Math.min(rec.T.length, 24), i0 = rec.T.length - n;
+    ctx.lineWidth = 4;
+    for (let i = i0 + 1; i < rec.T.length; i++) {
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 * (i - i0) / n) + ')';
+      ctx.beginPath();
+      ctx.moveTo(xNow + (rec.T[i - 1] - p.t) * pps, Math.max(8, Math.min(h - 8, Y(rec.P[i - 1]))));
+      ctx.lineTo(xNow + (rec.T[i] - p.t) * pps, Math.max(8, Math.min(h - 8, Y(rec.P[i]))));
+      ctx.stroke();
+    }
+  }
+  // bille
+  const by = Math.max(10, Math.min(h - 10, Y(p.p)));
+  ctx.shadowColor = p.inBand ? 'rgba(102,217,194,0.9)' : 'rgba(255,189,105,0.9)'; ctx.shadowBlur = 14;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(xNow, by, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = p.inBand ? '#66d9c2' : '#ffbd69'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(xNow, by, 11, 0, Math.PI * 2); ctx.stroke();
+}
+
+// ---- Stockage et résumé ----
+function gmPackSet(rec) {
+  const rd = (a, k) => a.map((v) => Math.round(v * k) / k);
+  const rn = (v, k) => (v === null || v === undefined ? null : Math.round(v * k) / k);
+  const sum = GameEngine.summarize(rec);
+  return {
+    id: Date.now(), date: new Date().toISOString(), load: rec.load, cfg: rec.cfg,
+    duration: rec.duration, score: Math.round(sum.score * 10) / 10, hits: sum.hits, nCp: sum.nCp,
+    reps: rec.reps.map((r) => ({ n: r.n, top: rn(r.top, 1000), bottom: rn(r.bottom, 1000), inBand: rn(r.inBand, 1000), t0: r.t0, t1: r.t1 })),
+    cps: rec.cps.map((c) => ({ t: rn(c.t, 100), kind: c.kind, rep: c.rep, hit: c.hit, reached: rn(c.reached, 1000) })),
+    tel: { T: rd(rec.T, 100), P: rd(rec.P, 1000), TG: rd(rec.TG, 1000) },
+  };
+}
+function gmRefreshHistory(selectedId) {
+  const sets = loadSets(GM_KEY);
+  gm.historyWrap.hidden = sets.length === 0;
+  gm.history.innerHTML = '';
+  const ph = document.createElement('option');
+  ph.value = ''; ph.textContent = 'Choisir une série…';
+  gm.history.appendChild(ph);
+  sets.forEach((s) => {
+    const o = document.createElement('option');
+    o.value = String(s.id);
+    o.textContent = fmtDate(s.date) + ' · ' + Math.round(s.score) + ' % · ' + s.reps.length + ' rep' + (s.reps.length > 1 ? 's' : '');
+    gm.history.appendChild(o);
+  });
+  gm.history.value = selectedId || '';
+}
+function gmShowSummary(set) {
+  currentGame = set;
+  gm.summary.hidden = false;
+  const sum = GameEngine.summarize({ T: set.tel.T, P: set.tel.P, TG: set.tel.TG, cps: set.cps, reps: set.reps, cfg: set.cfg, duration: set.duration });
+  const pct = (v) => (v === null || v === undefined ? '—' : Math.round(v * 100));
+  gm.sumDate.textContent = fmtDate(set.date) + (set.load ? ' · ' + set.load + ' kg' : '') + ' · tempo ' + set.cfg.conc + '-' + set.cfg.topPause + '-' + set.cfg.ecc + '-' + set.cfg.botPause + ' s';
+  gm.stats.innerHTML =
+    statCard('SCORE', Math.round(sum.score) + ' %', 'temps passé sur la piste') +
+    statCard('RÉPÉTITIONS', sum.reps + '/' + set.cfg.reps, 'effectuées') +
+    statCard('POINTS', sum.hits + '/' + sum.nCp, 'sommets et creux atteints') +
+    statCard('SOMMET MOY.', pct(sum.avgTop), '% du mouvement') +
+    statCard('CREUX MOY.', pct(sum.avgBottom), '% du mouvement') +
+    statCard('DURÉE', Math.round(sum.duration), 'secondes');
+  gm.rows.innerHTML = set.reps.map((r) => {
+    const mine = set.cps.filter((c) => c.rep === r.n);
+    const pts = mine.length ? mine.map((c) => '<span class="' + (c.hit ? 'ok' : 'ko') + '">' + (c.hit ? '✓' : '✗') + '</span>').join(' ') : '—';
+    return '<tr><td>' + r.n + '</td><td>' + pct(r.top) + ' %</td><td>' + pct(r.bottom) + ' %</td><td>' + pct(r.inBand) + ' %</td><td>' + pts + '</td></tr>';
+  }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--muted)">Aucune répétition</td></tr>';
+  gmRedrawSummary();
+  try { gm.summary.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
+}
+function gmRedrawSummary() {
+  const set = currentGame;
+  if (!set || gm.summary.hidden || currentView !== 'game') return;
+  const T = set.tel.T, xmax = Math.max(set.duration, 1);
+  const bands = set.cps.filter((c) => !c.hit).map((c) => ({ x0: c.t - 0.4, x1: c.t + 0.4, color: 'rgba(255,127,159,0.18)' }));
+  const tol = set.cfg.tol * 100;
+  plot(gm.chart, {
+    t: T, xmin: 0, xmax: xmax, ymin: -15, ymax: 120, bands: bands,
+    hlines: [{ y: 0, color: '#2a3749' }, { y: 100, color: '#2a3749' }],
+    lines: [{ y: set.tel.TG.map((v) => v * 100), color: '#93a2b8' }, { y: set.tel.P.map((v) => v * 100), color: '#66d9c2' }],
+  });
+}
+function gmExportCsv(set) {
+  const lines = ['t_s,position_pct,cible_pct'];
+  for (let i = 0; i < set.tel.T.length; i++) lines.push([set.tel.T[i], (set.tel.P[i] * 100).toFixed(1), (set.tel.TG[i] * 100).toFixed(1)].join(','));
+  shareCsv(lines.join('\n'), csvName('tempo', set.date));
+}
+
 // ================= Navigation et événements =================
 function showView(name) {
   currentView = name;
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
-  if (name === 'dash') redraw(); else { sqRedrawSummary(); sqDrawLive(); }
+  redrawView();
+}
+function redrawView() {
+  if (currentView === 'dash') redraw();
+  else if (currentView === 'squat') { sqRedrawSummary(); sqDrawLive(); }
+  else if (currentView === 'bench') { bnRedrawSummary(); bnDrawLive(); }
+  else { gmRedrawSummary(); gmDraw(); }
 }
 
 window.addEventListener('unhandledrejection', (e) => log('Erreur : ' + (e.reason && e.reason.message || e.reason)));
@@ -1070,17 +2331,56 @@ $('allBtn').addEventListener('click', () => connect(true));
 $('demoBtn').addEventListener('click', toggleDemo);
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => sendCommand(b.dataset.cmd)));
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
-window.addEventListener('resize', () => { if (currentView === 'dash') redraw(); else { sqRedrawSummary(); sqDrawLive(); } });
+window.addEventListener('resize', redrawView);
 
 sq.record.addEventListener('click', sqToggleRecord);
 sq.test.addEventListener('click', testSound);
 sq.threshold.addEventListener('change', sqReadSettings);
 sq.angle.addEventListener('change', sqReadSettings);
-sq.volume.addEventListener('input', () => { setVolume(sq.volume.value / 100); });
+sq.volume.addEventListener('input', () => { setVolume(sq.volume.value / 100); $('bnVolume').value = sq.volume.value; $('gmVolume').value = sq.volume.value; });
 sq.volume.addEventListener('change', sqReadSettings);
 sq.history.addEventListener('change', () => {
   const set = loadSets().filter((s) => String(s.id) === sq.history.value)[0];
   if (set && engine.state() === 'idle') sqShowSummary(set);
+});
+bn.record.addEventListener('click', bnToggleRecord);
+bn.test.addEventListener('click', bnTestSound);
+bn.load.addEventListener('change', bnReadSettings);
+bn.beep.addEventListener('change', bnReadSettings);
+bn.volume.addEventListener('input', () => { setVolume(bn.volume.value / 100); sq.volume.value = bn.volume.value; $('gmVolume').value = bn.volume.value; });
+bn.volume.addEventListener('change', sqReadSettings);
+bn.history.addEventListener('change', () => {
+  const set = loadSets(BN_KEY).filter((s) => String(s.id) === bn.history.value)[0];
+  if (set && bEngine.state() === 'idle') bnShowSummary(set);
+});
+$('bnExport').addEventListener('click', () => { if (currentBench) bnExportCsv(currentBench); });
+$('bnDelete').addEventListener('click', () => {
+  if (!currentBench || !confirm('Supprimer cette série ?')) return;
+  storeSets(loadSets(BN_KEY).filter((s) => s.id !== currentBench.id), BN_KEY);
+  currentBench = null;
+  bn.summary.hidden = true;
+  bnRefreshHistory('');
+});
+gm.start.addEventListener('click', gmToggleStart);
+gm.cal.addEventListener('click', gmCalOpen);
+gm.calGo.addEventListener('click', gmCalRun);
+gm.calCancel.addEventListener('click', gmCalClose);
+['conc', 'top', 'ecc', 'bot', 'reps', 'tol', 'load', 'sound'].forEach((k) => gm[k].addEventListener('change', gmReadSettings));
+gm.volume.addEventListener('input', () => { setVolume(gm.volume.value / 100); sq.volume.value = gm.volume.value; bn.volume.value = gm.volume.value; });
+gm.volume.addEventListener('change', sqReadSettings);
+gm.history.addEventListener('change', () => {
+  const set = loadSets(GM_KEY).filter((s) => String(s.id) === gm.history.value)[0];
+  if (set && (gEngine.state() === 'idle' || gEngine.state() === 'done')) gmShowSummary(set);
+});
+$('gmLoadMinus').addEventListener('click', () => { gm.load.value = Math.max(0, (parseFloat(gm.load.value) || 0) - 2.5) || ''; gmReadSettings(); });
+$('gmLoadPlus').addEventListener('click', () => { gm.load.value = Math.min(300, (parseFloat(gm.load.value) || 0) + 2.5); gmReadSettings(); });
+$('gmExport').addEventListener('click', () => { if (currentGame) gmExportCsv(currentGame); });
+$('gmDelete').addEventListener('click', () => {
+  if (!currentGame || !confirm('Supprimer cette série ?')) return;
+  storeSets(loadSets(GM_KEY).filter((s) => s.id !== currentGame.id), GM_KEY);
+  currentGame = null;
+  gm.summary.hidden = true;
+  gmRefreshHistory('');
 });
 $('sqExport').addEventListener('click', () => { if (currentSet) exportCsv(currentSet); });
 $('sqDelete').addEventListener('click', () => {
@@ -1099,10 +2399,16 @@ try {
   if (c.mode) sq.angle.value = c.mode;
   if (typeof c.vol === 'number') { sq.volume.value = Math.round(c.vol * 100); audio.volume = c.vol; }
 } catch (_) {}
+$('bnVolume').value = sq.volume.value;
+$('gmVolume').value = sq.volume.value;
 sqReadSettings();
 sqRefreshHistory('');
+bnInitSettings();
+bnRefreshHistory('');
+gmInitSettings();
+gmRefreshHistory('');
 
-log('v6 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
+log('v8 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 redraw();
 
 } catch (e) { window.__log('Erreur init : ' + e.name + ' · ' + e.message); } })();
