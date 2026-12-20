@@ -337,7 +337,7 @@
     if (lines.length > 8) lines.shift();
     el.textContent = lines.join('\n');
   };
-  window.__log('Page v10 chargée');
+  window.__log('Page v11 chargée');
   window.addEventListener('error', function (e) {
     window.__log('Erreur JS : ' + (e.message || 'sans détail') + ' (ligne ' + e.lineno + ')');
   });
@@ -589,9 +589,9 @@ var BenchEngine = (function () {
   var ZQ = 38;           // échantillons (1,5 s) : immobilité imposée même si la vitesse intégrée est élevée           // échantillons (0,6 s) pour la voie de rattrapage
   var Z_STD = 0.010;     // g : bruit maximal de l'accélération verticale à l'arrêt (relevé si le capteur est plus bruité)
   var Z_W = 5;           // °/s : rotation maximale à l'arrêt
-  var Z_DEV = 0.008;     // g : écart maximal à la référence de repos pour entrer dans l'état « immobile »
+  var Z_DEV = 0.015;     // g : écart maximal à la référence de repos pour entrer dans l'état « immobile »
   var Z_V = 0.10;        // m/s : on ne recale pas la vitesse si elle dépasse ça (barre en mouvement lent)
-  var Z_DEV_LONG = 0.015; // g et m/s : critères élargis de la voie de rattrapage (immobilité longue)
+  var Z_DEV_LONG = 0.025; // g et m/s : critères élargis de la voie de rattrapage (immobilité longue)
   var Z_V_LONG = 0.15;
   var Z_EXIT_DEV = 0.012; // g : écart qui sort de l'état « immobile » (relevé si le capteur est plus bruité)
   var Z_EXIT_W = 8;      // °/s
@@ -619,7 +619,7 @@ var BenchEngine = (function () {
     var phase = 'idle', idxLow = 0, idxCalm = 0, idxMin = 0, idxDown = 0, idxUp0 = 0, idxPV = 0;
     var pMin = 0, vMaxUp = 0, eccDetected = false, setup = true, leftRest = false, stillCount = 0, vecBuf = [], projBufL = [], wBufL = [], bottomSince = 0;
 
-    function clampG(x) { return Math.min(gRest0 * 1.012, Math.max(gRest0 * 0.988, x)); }   // le 1 g de référence ne peut pas s'écarter de plus de 1,2 % de la calibration
+    function clampG(x) { return Math.min(gRest0 * 1.05, Math.max(gRest0 * 0.95, x)); }   // le 1 g de référence (biais du capteur compris) ne s'écarte pas de plus de 5 % de la calibration
     function emit(name, a, b) {
       if (!cb[name]) return;
       try { cb[name](a, b); }
@@ -813,6 +813,9 @@ var BenchEngine = (function () {
         v = vNew; aPrev = aV;
       }
       if (zupt && phase === 'idle') p = 0;
+      if (Math.abs(v) > 2.0 || Math.abs(p) > 1.2) {   // impossible pour un développé couché : l'intégration a divergé, on repart de zéro
+        v = 0; p = 0; aPrev = 0; phase = 'idle'; eccDetected = false;
+      }
 
       if (zupt) stillCount++; else { stillCount = 0; leftRest = true; }
       if (setup && leftRest && stillCount >= SETTLE) setup = false;   // la barre s'est stabilisée : la mise en place est finie
@@ -2453,7 +2456,7 @@ bnRefreshHistory('');
 gmInitSettings();
 gmRefreshHistory('');
 
-log('v10 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
+log('v11 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 redraw();
 
 } catch (e) { window.__log('Erreur init : ' + e.name + ' · ' + e.message); } })();
