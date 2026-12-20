@@ -337,7 +337,7 @@
     if (lines.length > 8) lines.shift();
     el.textContent = lines.join('\n');
   };
-  window.__log('Page v9 chargée');
+  window.__log('Page v10 chargée');
   window.addEventListener('error', function (e) {
     window.__log('Erreur JS : ' + (e.message || 'sans détail') + ' (ligne ' + e.lineno + ')');
   });
@@ -772,7 +772,10 @@ var BenchEngine = (function () {
                  Math.abs(mean(projBuf.slice(-ZD)) / gRest - 1) < Z_DEV) {
           // 0,4 s de vrai repos (norme = 1 g, aucune rotation) : on s'arrête même si la vitesse intégrée dérivait
           enter = true;
-          if (Math.abs(v) >= Z_V_LONG) { phase = 'idle'; eccDetected = false; }
+          if (Math.abs(v) >= Z_V_LONG) {
+            // en montée : la décélération n'a pas été vue, la répétition se termine ici (v = 0 la fait finir)
+            if (phase !== 'up') { phase = 'idle'; eccDetected = false; }
+          }
         }
         else if (projBufL.length >= ZQ && std(projBufL) < zStd && Math.max.apply(null, wBufL) < Z_W &&
                  Math.abs(mean(projBufL) / gRest - 1) < Z_DEV_LONG) {
@@ -842,7 +845,7 @@ var BenchEngine = (function () {
         var aSm = (aV + aSm1 + aSm2) / 3;
         if (aSm > aMaxUp) aMaxUp = aSm;
         var tu = ts - rec.T[idxUp0];
-        if (tu >= MIN_UP_S && v < V_END) finishRep(idx, ts);
+        if (tu >= MIN_UP_S && v < V_END) finishRep(idx, ts);   // (y compris quand l'immobilité forcée a remis v à zéro)
         else if ((tu > 0.6 && aMaxUp < 0.3) ||                       // pas de vraie poussée : dérive, pas une répétition
                  (tu > 1.5 && p - rec.P[idxUp0] < 0.06) || tu > 6) { // n'avance pas / trop long
           phase = 'idle'; eccDetected = false; v = 0; p = 0;
@@ -2450,7 +2453,7 @@ bnRefreshHistory('');
 gmInitSettings();
 gmRefreshHistory('');
 
-log('v9 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
+log('v10 · script principal OK · ' + (navigator.bluetooth ? 'Bluetooth web disponible' : 'Bluetooth web NON disponible dans ce navigateur'));
 redraw();
 
 } catch (e) { window.__log('Erreur init : ' + e.name + ' · ' + e.message); } })();
