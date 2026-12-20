@@ -583,7 +583,8 @@ var BenchEngine = (function () {
   var MIN_UP_S = 0.25;   // s : durée minimale d'une concentrique
   var MIN_ROM = 0.15;    // m : amplitude minimale d'une répétition (écarte le décrochage et le raccrochage)
   var ZN = 6;            // échantillons (0,24 s) pour déclarer la barre immobile
-  var ZL = 15;           // échantillons (0,6 s) pour la voie de rattrapage
+  var ZL = 15;
+  var ZQ = 38;           // échantillons (1,5 s) : immobilité imposée même si la vitesse intégrée est élevée           // échantillons (0,6 s) pour la voie de rattrapage
   var Z_STD = 0.010;     // g : bruit maximal de l'accélération verticale à l'arrêt (relevé si le capteur est plus bruité)
   var Z_W = 5;           // °/s : rotation maximale à l'arrêt
   var Z_DEV = 0.008;     // g : écart maximal à la référence de repos pour entrer dans l'état « immobile »
@@ -614,7 +615,7 @@ var BenchEngine = (function () {
     var pendV = 0, pendP = 0, pendA = 0, zStd = Z_STD, zExit = Z_EXIT_DEV, aMaxUp = 0, pUp0 = 0;
     // état de la détection
     var phase = 'idle', idxLow = 0, idxCalm = 0, idxMin = 0, idxDown = 0, idxUp0 = 0, idxPV = 0;
-    var pMin = 0, vMaxUp = 0, eccDetected = false, bottomSince = 0;
+    var pMin = 0, vMaxUp = 0, eccDetected = false, unrackSeen = false, projBufL = [], wBufL = [], bottomSince = 0;
 
     function clampG(x) { return Math.min(gRest0 * 1.012, Math.max(gRest0 * 0.988, x)); }   // le 1 g de référence ne peut pas s'écarter de plus de 1,2 % de la calibration
     function emit(name, a, b) {
@@ -669,7 +670,7 @@ var BenchEngine = (function () {
       rec.t0 = t;
       v = 0; p = 0; aPrev = 0; lastT = t; zupt = true; exitCount = 0; projBuf = []; wBuf = [];
       pendV = 0; pendP = 0; pendA = 0;
-      phase = 'idle'; idxLow = 0; idxCalm = 0; eccDetected = false;
+      phase = 'idle'; idxLow = 0; idxCalm = 0; eccDetected = false; unrackSeen = false; projBufL = []; wBufL = [];
       emit('onCalibrated', q);
       emit('onGo');
     }
@@ -681,15 +682,22 @@ var BenchEngine = (function () {
       if (romConc < MIN_ROM) return;        // décrochage, raccrochage, petit mouvement : ignoré
 
       var tConc = ts - tUp0;
-      var romDesc = eccDetected ? -pMin : null;
+      // Une vraie répétition est précédée d'une descente franche (≥ 10 cm). Sans elle, le premier mouvement de la
+      // série est le décrochage des supports : il ne compte pas.
+      var ecc = eccDetected && -pMin >= 0.10;
+      if (!unrackSeen) {                    // 1er mouvement de la série
+        unrackSeen = true;
+        if (!ecc && romConc / (ts - tUp0) < 0.25) { eccDetected = false; return; }
+      }
+      var romDesc = ecc ? -pMin : null;
       var valid = !(romDesc !== null && romConc < 0.7 * romDesc);
       var rep = {
         n: rec.reps.length + 1, valid: valid,
         mcv: romConc / tConc, pv: vMaxUp, tPV: rec.T[idxPV],
         rom: romConc, romDesc: romDesc,
-        t0: eccDetected ? rec.T[idxDown] : tUp0, tBottom: rec.T[eccDetected ? idxMin : idxUp0], tUp0: tUp0, t1: ts,
-        descent: eccDetected ? rec.T[idxMin] - rec.T[idxDown] : null,
-        pause: eccDetected ? Math.max(0, tUp0 - rec.T[idxMin]) : null,
+        t0: ecc ? rec.T[idxDown] : tUp0, tBottom: rec.T[ecc ? idxMin : idxUp0], tUp0: tUp0, t1: ts,
+        descent: ecc ? rec.T[idxMin] - rec.T[idxDown] : null,
+        pause: ecc ? Math.max(0, tUp0 - rec.T[idxMin]) : null,
         conc: tConc
       };
       rec.reps.push(rep);
@@ -735,6 +743,8 @@ var BenchEngine = (function () {
 
       // 2) barre immobile ? (recale la vitesse à zéro et le 1 g de référence)
       projBuf.push(proj); if (projBuf.length > ZL) projBuf.shift();
+      projBufL.push(proj); if (projBufL.length > ZQ) projBufL.shift();
+      wBufL.push(wm); if (wBufL.length > ZQ) wBufL.shift();
       wBuf.push(wm); if (wBuf.length > ZL) wBuf.shift();
       if (!zupt) {
         var recent = projBuf.slice(-ZN), wRecent = Math.max.apply(null, wBuf.slice(-ZN));
@@ -743,6 +753,11 @@ var BenchEngine = (function () {
             Math.abs(mean(recent) / gRest - 1) < Z_DEV && Math.abs(v) < Z_V) enter = true;
         else if (projBuf.length >= ZL && std(projBuf) < zStd && Math.max.apply(null, wBuf) < Z_W &&
                  Math.abs(mean(projBuf) / gRest - 1) < Z_DEV_LONG && Math.abs(v) < Z_V_LONG) enter = true;
+        else if (projBufL.length >= ZQ && std(projBufL) < zStd && Math.max.apply(null, wBufL) < Z_W &&
+                 Math.abs(mean(projBufL) / gRest - 1) < Z_DEV_LONG) {
+          // 1,5 s sans la moindre accélération : la barre est à l'arrêt, la vitesse intégrée est une dérive
+          enter = true; phase = 'idle'; eccDetected = false;
+        }
         if (enter) { zupt = true; exitCount = 0; pendV = 0; pendP = 0; pendA = 0; gRest = clampG(mean(projBuf.slice(-ZN))); }
       }
 
